@@ -53,6 +53,29 @@ def test_residual_and_pvalue_match_batch_formulas():
     assert 0 < np.nanmin(p) and np.nanmax(p) < 1
 
 
+REFERENCE = Path(__file__).resolve().parent / "data" / "spikewatch_batch_reference.npz"
+
+
+def _equivalence_case():
+    d = telemetry(spike_at=4500)
+    cal = {"loss": Calibrator((0.01, 0.003, 0.001), (1.0, 1.0, 1.07), (1.45, 1.6, 2.4)),
+           "gnorm": Calibrator((0.01, 0.003, 0.001), (1.0, 1.0, 1.0), (2.6, 4.7, 7.6)),
+           "gmax": Calibrator()}
+    return d, cal
+
+
+def test_streaming_equals_stored_batch_detector_output():
+    """The published batch detector's output on this input, stored in tests/data
+    (spikewatch commit d6283b3, src/spikewatch/{evalues,pipeline}.py), so the
+    equivalence is checked from a clean checkout without spikewatch."""
+    ref = np.load(REFERENCE)
+    d, cal = _equivalence_case()
+    logR_s, alarms_s = run_stream(d, cal, 500.0, 1500)
+    np.testing.assert_allclose(logR_s, ref["logR"], rtol=1e-9, atol=1e-9)
+    np.testing.assert_array_equal(alarms_s, ref["alarms"])
+    assert len(alarms_s) and abs(alarms_s - 4480).min() < 60  # the injected event is caught
+
+
 @pytest.mark.skipif(not SPIKEWATCH.exists(), reason="spikewatch checkout not found")
 def test_streaming_equals_published_batch_detector():
     sys.path.insert(0, str(SPIKEWATCH))
@@ -76,6 +99,9 @@ def test_streaming_equals_published_batch_detector():
     np.testing.assert_allclose(logR_s, logR_b, rtol=1e-9, atol=1e-9)
     np.testing.assert_array_equal(alarms_s, alarms_b)
     assert len(alarms_s) and abs(alarms_s - 4480).min() < 60  # the injected event is caught
+    ref = np.load(REFERENCE)                                   # and the stored reference is still current
+    np.testing.assert_allclose(logR_b, ref["logR"], rtol=1e-12, atol=1e-12)
+    np.testing.assert_array_equal(alarms_b, ref["alarms"])
 
 
 def test_false_alarm_rate_is_controlled():

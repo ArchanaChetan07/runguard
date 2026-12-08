@@ -1,6 +1,7 @@
-"""RunGuard under real DeepSpeed: 2 ranks, CPU (gloo), ZeRO stages 0-2.
+"""RunGuard under real DeepSpeed: 2 ranks, ZeRO stages 0-2, on the CPU (gloo) or on two GPUs (NCCL).
 
-    DS_ACCELERATOR=cpu python examples/deepspeed_check.py --stage 2 [--corrupt] [--out DIR]
+    python examples/deepspeed_check.py --stage 2 [--corrupt] [--out DIR]                 # CPU, gloo
+    python examples/deepspeed_check.py --stage 2 [--corrupt] --device cuda [--out DIR]   # 2 GPUs, NCCL
 
 Checks, per stage:
   * clean run: no violations, ranks agree on every decision, checkpoint
@@ -8,7 +9,8 @@ Checks, per stage:
     verified and complete, its directory hash passes the pre-flight check, it
     is reloaded in a fresh guard with every component digest matching, and
     the remaining 100 steps reproduce the original run's losses exactly
-    (rollback check); the audit log verifies and replays
+    (rollback check; on GPUs "close", within 1e-3, is also accepted:
+    non-deterministic kernels); the audit log verifies and replays
   * --corrupt: rank 1's optimizer partition is corrupted between two steps
     (momentum x 50) after step 150: RunGuard must call `restart` at step 151
     naming rank 1, on both ranks
@@ -39,13 +41,17 @@ def free_port():
 
 def worker(rank, world, port, a):
     os.environ.update({"RANK": str(rank), "LOCAL_RANK": str(rank), "WORLD_SIZE": str(world),
-                       "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": str(port), "DS_ACCELERATOR": "cpu"})
+                       "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": str(port),
+                       "DS_ACCELERATOR": "cuda" if a.device == "cuda" else "cpu"})
     import deepspeed
     from runguard import Config
     from runguard.audit import read, replay, verify
     from runguard.integrations.deepspeed import DeepSpeedGuard, base_optimizer
 
-    deepspeed.init_distributed(dist_backend="gloo")
+    if a.device == "cuda":
+        torch.cuda.set_device(rank)
+    dev = torch.device("cuda", rank) if a.device == "cuda" else torch.device("cpu")
+    deepspeed.init_distributed(dist_backend="nccl" if a.device == "cuda" else "gloo")
     torch.manual_seed(0)
     model = torch.nn.Sequential(torch.nn.Linear(16, 64), torch.nn.Tanh(), torch.nn.Linear(64, 1))
     opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=0.01)
@@ -67,7 +73,7 @@ def worker(rank, world, port, a):
     for micro in range(2 * a.steps):
         x = torch.randn(64, 16, generator=gen)
         y = x @ w + 0.3 * torch.randn(64, 1, generator=gen)
-        loss = torch.nn.functional.mse_loss(engine(x), y)
+        loss = torch.nn.functional.mse_loss(engine(x.to(dev)), y.to(dev))
         engine.backward(loss)
         if a.corrupt and rank == 1 and engine.global_steps == 150 and micro % 2 == 1:
             p = base.param_groups[0]["params"][0]
@@ -108,7 +114,7 @@ def worker(rank, world, port, a):
         for _ in range(2 * (a.steps - 200)):   # every step the original run logged after the checkpoint
             x = torch.randn(64, 16, generator=gen)
             y = x @ w + 0.3 * torch.randn(64, 1, generator=gen)
-            loss = torch.nn.functional.mse_loss(engine(x), y)
+            loss = torch.nn.functional.mse_loss(engine(x.to(dev)), y.to(dev))
             engine.backward(loss)
             engine.step()
             d = g2.step(loss)
@@ -116,7 +122,7 @@ def worker(rank, world, port, a):
         checks = g2.guard.monitor.rollback_checks
         res["rollback_check"] = checks[-1]["verdict"] if checks else None
         res["rollback_compared"] = checks[-1].get("compared") if checks else None
-        ok &= res["rollback_check"] == "exact"
+        ok &= res["rollback_check"] == "exact" or (a.device == "cuda" and res["rollback_check"] == "close")
         g2.close(report=rank == 0)
         if rank == 0:
             res["resume_verified"] = resume["data"]["verified"]
@@ -138,6 +144,7 @@ def main():
     ap.add_argument("--stage", type=int, default=2)
     ap.add_argument("--steps", type=int, default=300)
     ap.add_argument("--corrupt", action="store_true")
+    ap.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
     ap.add_argument("--out", default="runs/deepspeed_check")
     a = ap.parse_args()
     mp.spawn(worker, args=(2, free_port(), a), nprocs=2, join=True)
@@ -147,7 +154,8 @@ def main():
     print(f"stage {a.stage}{' corrupt' if a.corrupt else ''}: ranks agree={agree} ok={all(r['ok'] for r in rs)}")
     import deepspeed  # noqa: F401  (imported for its version in the provenance)
     from _provenance import provenance
-    (out / "summary.json").write_text(json.dumps({"stage": a.stage, "corrupt": a.corrupt, "ranks_agree": agree,
+    (out / "summary.json").write_text(json.dumps({"stage": a.stage, "corrupt": a.corrupt, "device": a.device,
+                                                  "ranks_agree": agree,
                                                   "ok": agree and all(r["ok"] for r in rs), "ranks": rs,
                                                   "provenance": provenance()}, indent=1, default=str))
     return 0 if agree and all(r["ok"] for r in rs) else 1

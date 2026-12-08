@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TRACKED = ("src", "examples", "scripts", "tests", "pyproject.toml")
-SOURCE_SUFFIXES = {".py", ".json", ".toml", ".sh", ".ps1", ".cfg", ".txt"}
+SOURCE_SUFFIXES = {".py", ".json", ".toml", ".sh", ".ps1", ".cfg", ".txt", ".npz"}
 DEFAULT_CORPUS = ROOT / "data" / "enwik8"
 STARTED = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 

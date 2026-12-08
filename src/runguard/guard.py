@@ -155,8 +155,10 @@ class RunGuard:
             store = default_store()
             key = self._gather_obj(os.urandom(6).hex())[0]   # one key per job attempt, shared by all ranks
             if store is not None:
+                dev = next((q.device for q in self.model.parameters()), None)
                 self.liveness = Liveness(self.rank, self.world, store, key, self._sidecar(self.rank),
-                                         self.cfg.heartbeat_s, self.cfg.stall_timeout_s, self._on_rank_report)
+                                         self.cfg.heartbeat_s, self.cfg.stall_timeout_s, self._on_rank_report,
+                                         device=dev)
 
     # -- rank failures (liveness.py) ------------------------------------------------
     def _sidecar(self, rank) -> Path:

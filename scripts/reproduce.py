@@ -19,7 +19,10 @@ Stages (skipped when the hardware or package is missing):
   continuity_cuda  examples/continuity_check.py --device cuda
   demo             examples/demo_gpt.py (CUDA)
   distributed      examples/multigpu_faults.py, 2 local ranks over gloo, every scenario
-  deepspeed        examples/deepspeed_check.py, ZeRO 0 / 1 / 2, clean and corrupted (Linux, deepspeed installed)
+  nccl             examples/multigpu_faults.py, 2 GPUs over NCCL, every scenario (Linux, >= 2 GPUs)
+  deepspeed        examples/deepspeed_check.py, ZeRO 0 / 1 / 2, clean and corrupted, CPU / gloo
+                   (Linux, deepspeed installed)
+  deepspeed_cuda   the same on 2 GPUs over NCCL (Linux, >= 2 GPUs, deepspeed installed)
   fa               examples/false_alarms.py, 6 architectures x (seeds 0, 1 on CPU + seed 2 on CUDA),
                    20,000 steps each, then examples/fa_summary.py (hours: --fa-steps for a shorter check)
 
@@ -44,13 +47,19 @@ from _provenance import clean_path, provenance  # noqa: E402
 
 PY = sys.executable
 STAGES = ("tests", "overhead", "integrity_cpu", "integrity_cuda", "sampling", "continuity_cpu", "continuity_cuda",
-          "demo", "distributed", "deepspeed", "fa")
+          "demo", "distributed", "nccl", "deepspeed", "deepspeed_cuda", "fa")
 ARCHS = ("convnet", "gpt_adam999", "gpt_postln", "gpt_preln", "lstm", "mlp")
 
 
 def has_cuda() -> bool:
     import torch
     return torch.cuda.is_available()
+
+
+def two_gpus_nccl() -> bool:
+    import torch
+    import torch.distributed as dist
+    return platform.system() == "Linux" and torch.cuda.device_count() >= 2 and dist.is_nccl_available()
 
 
 def has_deepspeed() -> bool:
@@ -83,11 +92,15 @@ def commands(stage: str, out: Path, a) -> list[list[str]] | None:
     if stage == "distributed":
         return [ex("multigpu_faults.py", "--spawn", 2, "--backend", "gloo", "--device", "cuda" if cuda else "cpu",
                    "--scenario", "all", "--out", out / "distributed")]
-    if stage == "deepspeed":
-        if not has_deepspeed():
+    if stage == "nccl":
+        return [ex("multigpu_faults.py", "--spawn", 2, "--backend", "nccl", "--device", "cuda", "--scenario", "all",
+                   "--out", out / "nccl")] if two_gpus_nccl() else None
+    if stage in ("deepspeed", "deepspeed_cuda"):
+        dev = "cuda" if stage == "deepspeed_cuda" else "cpu"
+        if not has_deepspeed() or (dev == "cuda" and not two_gpus_nccl()):
             return None
-        return [ex("deepspeed_check.py", "--stage", st, *(["--corrupt"] if c else []), "--out", out / "deepspeed")
-                for st in (0, 1, 2) for c in (False, True)]
+        return [ex("deepspeed_check.py", "--stage", st, *(["--corrupt"] if c else []), "--device", dev,
+                   "--out", out / stage) for st in (0, 1, 2) for c in (False, True)]
     raise ValueError(stage)
 
 
@@ -217,13 +230,15 @@ def key_metrics(d: Path) -> dict:
         m["demo.incidents"] = "; ".join(f"{i['opened']} {i['classification']} -> {i['action']}" for i in dm["incidents"])
         m["demo.rollback_checks"] = ", ".join(str(c["verdict"]) for c in dm["rollback_checks"])
         m["demo.checkpoints_verified"] = f"{dm['checkpoints_verified']}/{dm['checkpoints']}"
-    di = _load(d / "distributed" / "summary.json")
-    if di:
-        for r in di["results"]:
-            m[f"distributed.{r['scenario']}"] = "PASS" if r["ok"] else "FAIL"
-    for f in sorted((d / "deepspeed").glob("*/summary.json")) if (d / "deepspeed").exists() else []:
-        r = _load(f)
-        m[f"deepspeed.{f.parent.name}"] = "PASS" if r["ok"] else "FAIL"
+    for name in ("distributed", "nccl"):
+        di = _load(d / name / "summary.json")
+        if di:
+            for r in di["results"]:
+                m[f"{name}.{r['scenario']}"] = "PASS" if r["ok"] else "FAIL"
+    for name in ("deepspeed", "deepspeed_cuda"):
+        for f in sorted((d / name).glob("*/summary.json")) if (d / name).exists() else []:
+            r = _load(f)
+            m[f"{name}.{f.parent.name}"] = "PASS" if r["ok"] else "FAIL"
     fa = _load(d / "fa" / "summary.json")
     if fa:
         for arch, t in fa.items():
