@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -318,6 +319,11 @@ def main():
         print(md)
         return 0
     out = Path(a.out).resolve()
+    if out.is_relative_to(ROOT):
+        # run from the repository and pass paths relative to it: the checkpoint paths the audit logs record
+        # are then `runs/...`, not this machine's directories, so the logs can be published as they are
+        os.chdir(ROOT)
+        out = out.relative_to(ROOT)
     stages = a.only.split(",") if a.only else list(STAGES)
     stages = [s for s in stages if s not in a.skip.split(",")]
     bad = [s for s in stages if s not in STAGES]
