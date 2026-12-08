@@ -104,6 +104,15 @@ def _f(x) -> float:
     return float(x.item()) if torch.is_tensor(x) else float(x)
 
 
+def _coefficients(b1: float, b2: float) -> tuple:
+    """The (beta1, beta2) an optimizer kernel may compute with: as given (float64), or rounded to
+    float32. PyTorch's fused Adam / AdamW computes in float32 since about 2.10 (2.6 still used the
+    float64 values); its foreach and for-loop paths use float64. 1 - float32(0.999) differs from
+    1 - 0.999 by 1.3e-5 relative, above the in-step tolerance, so a step is accepted when it matches
+    either set exactly; the tolerance is not widened."""
+    return ((b1, b2), (float(np.float32(b1)), float(np.float32(b2))))
+
+
 def _signed_sums(ts: list[torch.Tensor]) -> torch.Tensor:
     """float64 sum of each tensor (same device), few kernels."""
     dev = ts[0].device
@@ -522,6 +531,7 @@ class AdamIntegrity:
             if "step" in ost and e.get("step") != q.get("step", 0.0) + 1:
                 continue  # the optimizer skipped this tensor (e.g. on overflow)
             b1, b2 = (_f(b) for b in e["group"]["betas"])
+            coef = _coefficients(b1, b2)
             gS, gA, gQ = q[("grad", "S")], q[("grad", "A")], q[("grad", "Q")]
             name = self.name(p)
             if not (math.isfinite(gS) and math.isfinite(gQ)):
@@ -537,7 +547,7 @@ class AdamIntegrity:
             if not math.isfinite(obs_m):
                 self._violate(Violation(n, "nonfinite_state", name, exp_m, obs_m, tol_m, self.rank), st)
                 continue
-            if abs(obs_m - exp_m) > tol_m:
+            if min(abs(obs_m - (c1 * mS + (1 - c1) * gS)) for c1, _ in coef) > tol_m:
                 self._violate(Violation(n, "in_step_exp_avg", name, exp_m, obs_m, tol_m, self.rank), st)
             if ("exp_avg_sq", "S") in e:
                 vS = q.get(("exp_avg_sq", "S"), 0.0)
@@ -546,7 +556,7 @@ class AdamIntegrity:
                 obs_v = e[("exp_avg_sq", "S")]
                 if not math.isfinite(obs_v):
                     self._violate(Violation(n, "nonfinite_state", name, exp_v, obs_v, tol_v, self.rank), st)
-                elif abs(obs_v - exp_v) > tol_v:
+                elif min(abs(obs_v - (c2 * vS + (1 - c2) * gQ)) for _, c2 in coef) > tol_v:
                     self._violate(Violation(n, "in_step_exp_avg_sq", name, exp_v, obs_v, tol_v, self.rank), st)
                 st["gsq"] += gQ
                 st["vsum"] += obs_v
@@ -589,13 +599,7 @@ class AdamIntegrity:
             dt = p.dtype if p.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64) else torch.float32
             sdt = ost["exp_avg"].dtype if "exp_avg" in ost else dt
             ep, es = torch.finfo(dt).eps, torch.finfo(sdt).eps
-            m_exp = b1 * m + (1 - b1) * g
-            v_exp = b2 * v + (1 - b2) * g * g
-            tol_m = 8 * es * (np.abs(b1 * m) + (1 - b1) * gmag) + 1e-30
-            tol_v = 8 * es * (b2 * v + (1 - b2) * gmag * gmag) + 1e-30
             bc = True if hp["bias_correction"] is None else bool(hp["bias_correction"])
-            bc1 = 1 - b1 ** t if bc else 1.0
-            bc2 = 1 - b2 ** t if bc else 1.0
             vv = v2
             if hp["amsgrad"]:
                 mx_exp = np.maximum(mx, v2)
@@ -606,19 +610,34 @@ class AdamIntegrity:
                                             float(mx_exp[j]), float(mx2[j]), float(8 * es * mx_exp[j]), self.rank), st)
                     continue
                 vv = mx2
-            denom = np.sqrt(vv) / math.sqrt(bc2) + eps
-            delta = (lr / bc1) * m2 / denom
-            th_exp = th * (1 - lr * decoupled) - delta
-            tol_t = 16 * ep * (np.abs(th) + np.abs(delta)) + 16 * es * np.abs(delta) + 1e-30
-            for name, obs, exp, tol in (("exp_avg", m2, m_exp, tol_m), ("exp_avg_sq", v2, v_exp, tol_v),
-                                        ("param", th2, th_exp, tol_t)):
-                err = np.abs(obs - exp)
-                bad = ~(err <= tol)
-                if bad.any():
-                    j = int(np.argmax(np.where(bad, err / tol, -1.0)))
-                    self._violate(Violation(n, "in_step_update_sample", f"{self.name(p)}.{name}[{int(idx[j])}]",
-                                            float(exp[j]), float(obs[j]), float(tol[j]), self.rank), st)
+            failure = None
+            for c1, c2 in _coefficients(b1, b2):   # a correct step matches one set of coefficients entirely
+                m_exp = c1 * m + (1 - c1) * g
+                v_exp = c2 * v + (1 - c2) * g * g
+                tol_m = 8 * es * (np.abs(c1 * m) + (1 - c1) * gmag) + 1e-30
+                tol_v = 8 * es * (c2 * v + (1 - c2) * gmag * gmag) + 1e-30
+                bc1 = 1 - c1 ** t if bc else 1.0
+                bc2 = 1 - c2 ** t if bc else 1.0
+                denom = np.sqrt(vv) / math.sqrt(bc2) + eps
+                delta = (lr / bc1) * m2 / denom
+                th_exp = th * (1 - lr * decoupled) - delta
+                tol_t = 16 * ep * (np.abs(th) + np.abs(delta)) + 16 * es * np.abs(delta) + 1e-30
+                bad_here = None
+                for name, obs, exp, tol in (("exp_avg", m2, m_exp, tol_m), ("exp_avg_sq", v2, v_exp, tol_v),
+                                            ("param", th2, th_exp, tol_t)):
+                    err = np.abs(obs - exp)
+                    bad = ~(err <= tol)
+                    if bad.any():
+                        j = int(np.argmax(np.where(bad, err / tol, -1.0)))
+                        bad_here = Violation(n, "in_step_update_sample", f"{self.name(p)}.{name}[{int(idx[j])}]",
+                                             float(exp[j]), float(obs[j]), float(tol[j]), self.rank)
+                        break
+                if bad_here is None:
+                    failure = None
                     break
+                failure = failure or bad_here   # report it against the float64 coefficients
+            if failure is not None:
+                self._violate(failure, st)
             self.sampled_elements += len(th)
 
     def check_idle(self) -> int:

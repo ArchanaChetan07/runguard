@@ -203,3 +203,67 @@ def test_sampling_covers_every_tensor_once_per_cycle():
         assert all(len(b) == 4 for b in block)
         assert set().union(*block) == {id(p) for p in m.parameters()}
     assert not g.violations
+
+
+class Fp32CoefficientAdamW(torch.optim.AdamW):
+    """AdamW computing with float32 betas, as torch's fused AdamW does from about 2.10 (found on
+    torch 2.11 + CUDA, where the float64 expectation was off by 1.3e-5 relative: 1 - float32(0.999)
+    is not 1 - 0.999). `fault(call, opt)`, if set, runs at the end of every step."""
+    fault = None
+    calls = 0
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        for group in self.param_groups:
+            b1, b2 = (torch.tensor(b, dtype=torch.float32) for b in group["betas"])
+            lr, wd, eps = group["lr"], group["weight_decay"], group["eps"]
+            for p in group["params"]:
+                if p.grad is None:
+                    continue
+                st = self.state[p]
+                if not st:
+                    st["step"] = torch.tensor(0.0)
+                    st["exp_avg"] = torch.zeros_like(p)
+                    st["exp_avg_sq"] = torch.zeros_like(p)
+                st["step"] += 1
+                g = p.grad
+                p.mul_(1 - lr * wd)
+                st["exp_avg"].mul_(b1).add_(g * (1 - b1))
+                st["exp_avg_sq"].mul_(b2).add_(g * g * (1 - b2))
+                bc1, bc2 = 1 - b1 ** st["step"], 1 - b2 ** st["step"]
+                p.addcdiv_(st["exp_avg"], st["exp_avg_sq"].sqrt() / bc2.sqrt() + eps, value=float(-lr / bc1))
+        Fp32CoefficientAdamW.calls += 1
+        if Fp32CoefficientAdamW.fault is not None:
+            Fp32CoefficientAdamW.fault(Fp32CoefficientAdamW.calls, self)
+
+
+def fp32_adamw(ps):
+    return Fp32CoefficientAdamW(ps, lr=1e-2, weight_decay=0.1)   # betas (0.9, 0.999)
+
+
+def test_float32_coefficients_are_a_correct_step(monkeypatch):
+    Fp32CoefficientAdamW.fault, Fp32CoefficientAdamW.calls = None, 0
+    g = train(fp32_adamw)
+    assert g.violations == [] and g.checked_steps == 150 and g.sampled_elements > 0
+    # the test can tell: accepting only the float64 coefficients flags these correct steps
+    import runguard.integrity as integrity
+    monkeypatch.setattr(integrity, "_coefficients", lambda b1, b2: ((b1, b2),))
+    flagged = train(fp32_adamw).violations
+    assert len(flagged) > 10 and {v.check for v in flagged} <= {"in_step_exp_avg_sq", "in_step_update_sample"}
+
+
+@pytest.mark.parametrize("fault,check", [
+    (lambda st: st["exp_avg"].mul_(3.0), "in_step_exp_avg"),
+    (lambda st: st["exp_avg_sq"].mul_(1 + 1e-4), "in_step_exp_avg_sq"),   # 8x the float32 / float64 gap
+])
+def test_faults_inside_the_step_are_still_caught_with_float32_coefficients(fault, check):
+    def corrupt(call, opt):
+        if call == 60:
+            fault(opt.state[opt.param_groups[0]["params"][2]])
+    Fp32CoefficientAdamW.fault, Fp32CoefficientAdamW.calls = corrupt, 0
+    try:
+        g = train(fp32_adamw)
+    finally:
+        Fp32CoefficientAdamW.fault = None
+    assert (60, check, "2.weight") in [(v.step, v.check, v.param) for v in g.violations]
+    assert {v.step for v in g.violations} == {60}
