@@ -1,0 +1,101 @@
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from runguard.detector import Calibrator, ConformalP, EDetector, RobustResidual, SignalSpec
+
+SPIKEWATCH = Path(__file__).resolve().parents[2] / "spikewatch" / "src"
+
+
+def telemetry(n=6000, seed=0, spike_at=None):
+    """Loss every step, optimizer stats every 10 steps (NaN otherwise), heavy-ish tails."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(n)
+    loss = 3.0 * (1 + t / 2000) ** -0.3 * np.exp(0.01 * rng.standard_t(5, n))
+    gnorm = np.exp(0.15 * rng.standard_t(4, n)) * 0.4
+    gmax = 1.2 * np.exp(0.1 * rng.standard_normal(n))
+    if spike_at is not None:
+        loss[spike_at: spike_at + 40] *= np.linspace(1.6, 1.0, 40)
+        gnorm[spike_at - 20: spike_at + 10] *= 8
+    for x in (gnorm, gmax):
+        x[t % 10 != 0] = np.nan
+    return {"step": t, "loss": loss, "gnorm": gnorm, "gmax": gmax}
+
+
+SPECS = [SignalSpec("loss", True, 200, 1000), SignalSpec("gnorm", True, 50, 200), SignalSpec("gmax", True, 50, 200)]
+
+
+def run_stream(d, cals, threshold, burn_in, seed=0):
+    det = EDetector(SPECS, cals, threshold, burn_in, seed=seed)
+    out = [det.update(int(s), {k: d[k][i] for k in ("loss", "gnorm", "gmax")}) for i, s in enumerate(d["step"])]
+    return np.array([o.log_stat for o in out]), np.flatnonzero([o.alarm for o in out])
+
+
+def test_residual_and_pvalue_match_batch_formulas():
+    rng = np.random.default_rng(1)
+    x = rng.standard_normal(500)
+    rr = RobustResidual(40)
+    r = np.array([rr.update(v) for v in x])
+    # reference: pandas rolling, as in spikewatch.evalues.robust_residual
+    import pandas as pd
+    s = pd.Series(x); past = s.shift(1); mp = max(10, 40 // 4)
+    med = past.rolling(40, min_periods=mp).median()
+    mad = (past - med).abs().rolling(40, min_periods=mp).median()
+    ref = (s - med) / (1.4826 * np.maximum(mad, 1e-3 * med.abs() + 1e-12))
+    np.testing.assert_allclose(r, ref.to_numpy(), equal_nan=True, rtol=1e-12)
+    cp = ConformalP(100, np.random.default_rng(0))
+    p = np.array([cp.update(v) for v in r])
+    k = np.flatnonzero(np.isfinite(r))  # p needs 100 earlier residuals
+    assert np.isnan(p[: k[100]]).all() and np.isfinite(p[k[100]:]).all()
+    assert 0 < np.nanmin(p) and np.nanmax(p) < 1
+
+
+@pytest.mark.skipif(not SPIKEWATCH.exists(), reason="spikewatch checkout not found")
+def test_streaming_equals_published_batch_detector():
+    sys.path.insert(0, str(SPIKEWATCH))
+    pd = pytest.importorskip("pandas")
+    from spikewatch.evalues import SignalSpec as BSpec
+    from spikewatch.evalues import StatefulCalibrator
+    from spikewatch.pipeline import detect, recalibrate, score
+    from spikewatch.evalues import TailCalibrator
+
+    d = telemetry(spike_at=4500)
+    cal = {"loss": Calibrator((0.01, 0.003, 0.001), (1.0, 1.0, 1.07), (1.45, 1.6, 2.4)),
+           "gnorm": Calibrator((0.01, 0.003, 0.001), (1.0, 1.0, 1.0), (2.6, 4.7, 7.6)),
+           "gmax": Calibrator()}
+    bcal = {k: StatefulCalibrator(c.betas, c.rho0, c.rho1, c.K) for k, c in cal.items()}
+    df = pd.DataFrame(d)
+    specs = {s.name: BSpec(s.name, s.log, s.resid_window, s.conf_window) for s in SPECS}
+    sc = score(df, [s.name for s in SPECS], TailCalibrator(), burn_in=1500, specs=specs, seed=0)
+    sc = recalibrate(sc, bcal)
+    logR_b, alarms_b, _ = detect(sc, 500.0)
+    logR_s, alarms_s = run_stream(d, cal, 500.0, 1500)
+    np.testing.assert_allclose(logR_s, logR_b, rtol=1e-9, atol=1e-9)
+    np.testing.assert_array_equal(alarms_s, alarms_b)
+    assert len(alarms_s) and abs(alarms_s - 4480).min() < 60  # the injected event is caught
+
+
+def test_false_alarm_rate_is_controlled():
+    # stationary telemetry: expected false alarms <= T / c
+    d = telemetry(n=20000, seed=3)
+    d["loss"] = 2.0 * np.exp(0.01 * np.random.default_rng(4).standard_normal(20000))
+    _, alarms = run_stream(d, None, 2000.0, 1500)
+    assert len(alarms) <= 2 * 18500 / 2000  # E[false alarms] <= 18500 / 2000 = 9.25
+
+
+def test_detects_level_shift_quickly():
+    d = telemetry(n=5000, seed=5)
+    d["loss"][3500:] *= 1.3
+    _, alarms = run_stream(d, None, 2000.0, 1500)
+    assert any(3500 <= a < 3520 for a in alarms)
+
+
+def test_missing_and_nonfinite_values_are_neutral():
+    det = EDetector(SPECS, None, 100.0, 0)
+    for s in range(300):
+        o = det.update(s, {"loss": math.inf if s == 250 else 2.0 + 0.01 * math.sin(s), "gnorm": None})
+        assert math.isfinite(o.log_stat)
+    assert det.streams["gnorm"].n_obs == 0 and det.streams["loss"].n_obs == 299
