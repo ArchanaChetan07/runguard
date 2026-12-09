@@ -1,0 +1,7 @@
+$ /venv/main/bin/python <repo>/examples/multigpu_faults.py --spawn 2 --backend gloo --device cuda --scenario all --out <repo>/runs/repro/distributed
+clean     PASS (9s): ranks agree=True, rollback check ['exact', 'exact'], restore {'model': 'match', 'optimizer': 'match', 'scheduler': 'not saved', 'scaler': 'not saved', 'data': 'match (returned to the caller to reposition the data)', 'rng': 'match'}
+bitflip   PASS (5s): last decision per rank {1: [151, 'restart', 1, 'optimizer_state_corruption', [1]], 0: [151, 'restart', 1, 'optimizer_state_corruption', [1]]}
+gradient  PASS (5s): last decision per rank {1: [150, 'restart', 1, 'replica_inconsistency', [1]], 0: [150, 'restart', 1, 'replica_inconsistency', [1]]}
+dead      PASS (10s): rank 0: rank(s) [1] stopped responding (process died or its host / network is partitioned)
+hung      PASS (26s): rank 0: rank(s) [1] are alive but not in the collective the others are blocked in (hung in compute / I/O): rank 1: examples/multigpu_faults.py:117 worker
+recover   PASS (9s): restart per rank {1: [151, 'restart', 1, 'optimizer_state_corruption', [1]], 0: [151, 'restart', 1, 'optimizer_state_corruption', [1]]}; plan ok [True, True]; incomplete [[], []]; rollback check {1: 'exact', 0: 'exact'}; last decision {1: [299, 'continue'], 0: [299, 'continue']}; final weights identical across ranks: True

@@ -1,0 +1,27 @@
+{
+ "variant": "rng_before_data",
+ "device": "cuda",
+ "components": {
+  "model": "match",
+  "optimizer": "match",
+  "scheduler": "match",
+  "scaler": "match",
+  "data": "match (returned to the caller to reposition the data)",
+  "rng": "match"
+ },
+ "weights_bitwise_equal": true,
+ "max_abs_weight_diff": 0.0,
+ "optimizer_state_equal": true,
+ "losses_equal": true,
+ "first_differing_step": null,
+ "scale": [
+  32768.0,
+  32768.0
+ ],
+ "rollback_check": {
+  "verdict": "exact",
+  "compared": 86,
+  "worst_rel_diff": 0.0,
+  "why": "the first 86 losses after the restore equal the original run's bit for bit"
+ }
+}

@@ -1,0 +1,16 @@
+$ ~\anaconda3\python.exe <repo>\examples\sampling_detection.py --out <repo>\runs\repro\sampling.json
+net9 transient all  : 354/400 = 0.885 [0.850, 0.915], theory 0.889, target sampled 0.885  37s
+net9 transient 0.01 : 183/400 = 0.458 [0.408, 0.508], theory 0.468, target sampled 0.875  67s
+net9 transient one  : 55/400 = 0.138 [0.105, 0.175], theory 0.153, target sampled 0.873  97s
+net9 persistent: mean 1.07 steps (theory 1.06), max 2 (bound 3), missed 0/100  102s
+net9 momentum one element: 100/100 ['in_step_exp_avg', 'in_step_update_sample']  107s
+gpt37 transient all  : 81/400 = 0.203 [0.164, 0.245], theory 0.216, target sampled 0.203  247s
+gpt37 transient 0.01 : 38/400 = 0.095 [0.068, 0.128], theory 0.094, target sampled 0.210  386s
+gpt37 transient one  : 23/400 = 0.058 [0.037, 0.085], theory 0.041, target sampled 0.217  522s
+gpt37 persistent: mean 3.04 steps (theory 2.81), max 8 (bound 9), missed 0/100  587s
+gpt37 momentum one element: 100/100 ['in_step_exp_avg', 'in_step_update_sample']  613s
+gpt101 transient all  : 34/400 = 0.085 [0.060, 0.117], theory 0.079, target sampled 0.085  1008s
+gpt101 transient 0.01 : 16/400 = 0.040 [0.023, 0.064], theory 0.035, target sampled 0.085  1384s
+gpt101 transient one  : 7/400 = 0.018 [0.007, 0.036], theory 0.016, target sampled 0.077  1748s
+gpt101 persistent: mean 7.14 steps (theory 6.81), max 21 (bound 25), missed 0/100  2138s
+gpt101 momentum one element: 100/100 ['in_step_exp_avg', 'in_step_update_sample']  2197s

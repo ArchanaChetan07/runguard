@@ -1,0 +1,11 @@
+gpt_adam999 s0 step 0 loss 5.5636 continue 0s
+gpt_adam999 s0 step 2000 loss 1.9968 continue 516s
+gpt_adam999 s0 step 4000 loss 1.4485 continue 1074s
+gpt_adam999 s0 step 6000 loss 1.6602 continue 1645s
+gpt_adam999 s0 step 8000 loss 1.6540 continue 2237s
+gpt_adam999 s0 step 10000 loss 1.4709 continue 2806s
+gpt_adam999 s0 step 12000 loss 1.5077 continue 3348s
+gpt_adam999 s0 step 14000 loss 1.4701 continue 3863s
+gpt_adam999 s0 step 16000 loss 1.3070 continue 4328s
+gpt_adam999 s0 step 18000 loss 1.3032 continue 4743s
+{"arch": "gpt_adam999", "seed": 0, "device": "cpu", "steps": 20000, "seconds": 5156, "burn_in": 1000, "corpus": {"name": "enwik8", "bytes": 40000000, "sha256": "dbfcd76b5b479957414650c12340899b9e557f882ba1a4c9407b96b7be0afb0c"}, "integrity_sampled_elements": 10240000, "alarms": 0, "incidents": [], "would_halt": [], "integrity_violations": 0, "integrity_checked_steps": 20000, "checkpoints": 19, "checkpoints_verified": 19, "final_loss": 1.1968770027160645, "provenance": {"source": {"commit": "dc1de2be993e6f77c6e12cc721418ef82950594f", "trees": {"src": "c95dd29e7b184e5e81b3408ec0e64f4476d98ee3", "examples": "4d45efd323ff7cd8c68a4c45bf4face231c3ee8f", "scripts": "6ef0daa46602d3c42aae2068e7ce47d37867f2d9", "tests": "9cc55d8d802183740ee37cb78b25176dead73dde", "pyproject.toml": "0f55e8c0c1420d863f4d456d4184b271f39180c6"}, "dirty": false, "content_sha256": "8b0110173e6969bd4dbe70ceefe1c0ce8de9dd0870f708ceae071229d019ad12", "describe": "dc1de2b"}, "environment": {"python": "3.11.5", "os": "Windows-10-10.0.26300-SP0", "machine": "AMD64", "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel", "cpu_count": 24, "torch": "2.6.0+cu124", "numpy": "1.26.4", "torch_cuda": "12.4", "cudnn": 90100, "torch_threads": 2, "deterministic_algorithms": false, "gpus": ["NVIDIA T1000 8GB"], "gpu_driver": "596.51"}, "started_utc": "2026-12-08T19:44:59Z", "finished_utc": "2026-12-08T21:10:57Z", "command": ["<repo>/examples/false_alarms.py", "--arch", "gpt_adam999", "--seed", "0", "--steps", "20000", "--device", "cpu", "--threads", "2", "--out", "<repo>\\runs\\repro\\fa"]}}

@@ -1,0 +1,209 @@
+{
+ "device": "cuda",
+ "variants": [
+  {
+   "variant": "full",
+   "device": "cuda",
+   "components": {
+    "model": "match",
+    "optimizer": "match",
+    "scheduler": "match",
+    "scaler": "match",
+    "data": "match (repositioned)",
+    "rng": "match"
+   },
+   "weights_bitwise_equal": true,
+   "max_abs_weight_diff": 0.0,
+   "optimizer_state_equal": true,
+   "losses_equal": true,
+   "first_differing_step": null,
+   "scale": [
+    32768.0,
+    32768.0
+   ],
+   "rollback_check": {
+    "verdict": "exact",
+    "compared": 86,
+    "worst_rel_diff": 0.0,
+    "why": "the first 86 losses after the restore equal the original run's bit for bit"
+   }
+  },
+  {
+   "variant": "rng_before_data",
+   "device": "cuda",
+   "components": {
+    "model": "match",
+    "optimizer": "match",
+    "scheduler": "match",
+    "scaler": "match",
+    "data": "match (returned to the caller to reposition the data)",
+    "rng": "match"
+   },
+   "weights_bitwise_equal": true,
+   "max_abs_weight_diff": 0.0,
+   "optimizer_state_equal": true,
+   "losses_equal": true,
+   "first_differing_step": null,
+   "scale": [
+    32768.0,
+    32768.0
+   ],
+   "rollback_check": {
+    "verdict": "exact",
+    "compared": 86,
+    "worst_rel_diff": 0.0,
+    "why": "the first 86 losses after the restore equal the original run's bit for bit"
+   }
+  },
+  {
+   "variant": "no_rng",
+   "device": "cuda",
+   "components": {
+    "model": "match",
+    "optimizer": "match",
+    "scheduler": "match",
+    "scaler": "match",
+    "data": "match (repositioned)",
+    "rng": "NOT SAVED"
+   },
+   "weights_bitwise_equal": false,
+   "max_abs_weight_diff": 0.029291626065969467,
+   "optimizer_state_equal": false,
+   "losses_equal": false,
+   "first_differing_step": 301,
+   "scale": [
+    65536.0,
+    32768.0
+   ],
+   "rollback_check": {
+    "verdict": "mismatch",
+    "compared": 20,
+    "worst_rel_diff": 0.3657539774934582,
+    "why": "losses after the restore differ from the original run from step 301 (worst relative difference 0.366, limit 0.001): the restore did not reproduce the training state. Check that the data position, RNG, LR scheduler and gradient scaler were saved and restored"
+   }
+  },
+  {
+   "variant": "no_data",
+   "device": "cuda",
+   "components": {
+    "model": "match",
+    "optimizer": "match",
+    "scheduler": "match",
+    "scaler": "match",
+    "data": "match (returned to the caller to reposition the data)",
+    "rng": "match"
+   },
+   "weights_bitwise_equal": false,
+   "max_abs_weight_diff": 0.031092550605535507,
+   "optimizer_state_equal": false,
+   "losses_equal": false,
+   "first_differing_step": 301,
+   "scale": [
+    65536.0,
+    32768.0
+   ],
+   "rollback_check": {
+    "verdict": "mismatch",
+    "compared": 20,
+    "worst_rel_diff": 0.4424250326680144,
+    "why": "losses after the restore differ from the original run from step 302 (worst relative difference 0.442, limit 0.001): the restore did not reproduce the training state. Check that the data position, RNG, LR scheduler and gradient scaler were saved and restored"
+   }
+  },
+  {
+   "variant": "no_scheduler",
+   "device": "cuda",
+   "components": {
+    "model": "match",
+    "optimizer": "match",
+    "scheduler": "saved, not restored (no object given)",
+    "scaler": "match",
+    "data": "match (repositioned)",
+    "rng": "match"
+   },
+   "weights_bitwise_equal": false,
+   "max_abs_weight_diff": 0.08868592977523804,
+   "optimizer_state_equal": false,
+   "losses_equal": false,
+   "first_differing_step": 303,
+   "scale": [
+    32768.0,
+    32768.0
+   ],
+   "rollback_check": {
+    "verdict": "mismatch",
+    "compared": 20,
+    "worst_rel_diff": 0.13968281780839184,
+    "why": "losses after the restore differ from the original run from step 303 (worst relative difference 0.14, limit 0.001): the restore did not reproduce the training state. Check that the data position, RNG, LR scheduler and gradient scaler were saved and restored"
+   }
+  },
+  {
+   "variant": "no_scaler",
+   "device": "cuda",
+   "components": {
+    "model": "match",
+    "optimizer": "match",
+    "scheduler": "match",
+    "scaler": "saved, not restored (no object given)",
+    "data": "match (repositioned)",
+    "rng": "match"
+   },
+   "weights_bitwise_equal": false,
+   "max_abs_weight_diff": 0.0039997398853302,
+   "optimizer_state_equal": false,
+   "losses_equal": false,
+   "first_differing_step": 352,
+   "scale": [
+    32768.0,
+    32768.0
+   ],
+   "rollback_check": {
+    "verdict": "mismatch",
+    "compared": 52,
+    "worst_rel_diff": 0.012181582449482078,
+    "why": "the first 20 losses after the restore equal the original run's bit for bit, then they differ from step 352 (relative 0.0122): state that acts later was not restored (gradient-scaler growth / backoff, scheduler milestones, data at an epoch boundary)"
+   }
+  }
+ ],
+ "provenance": {
+  "source": {
+   "commit": "dc1de2be993e6f77c6e12cc721418ef82950594f",
+   "trees": {
+    "src": "c95dd29e7b184e5e81b3408ec0e64f4476d98ee3",
+    "examples": "4d45efd323ff7cd8c68a4c45bf4face231c3ee8f",
+    "scripts": "6ef0daa46602d3c42aae2068e7ce47d37867f2d9",
+    "tests": "9cc55d8d802183740ee37cb78b25176dead73dde",
+    "pyproject.toml": "0f55e8c0c1420d863f4d456d4184b271f39180c6"
+   },
+   "dirty": false,
+   "content_sha256": "8b0110173e6969bd4dbe70ceefe1c0ce8de9dd0870f708ceae071229d019ad12",
+   "describe": "dc1de2b"
+  },
+  "environment": {
+   "python": "3.12.16",
+   "os": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+   "machine": "x86_64",
+   "processor": "x86_64",
+   "cpu_count": 24,
+   "torch": "2.11.0+cu128",
+   "numpy": "2.5.5",
+   "torch_cuda": "12.8",
+   "cudnn": 91900,
+   "torch_threads": 12,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA RTX PRO 4000 Blackwell",
+    "NVIDIA RTX PRO 4000 Blackwell"
+   ],
+   "gpu_driver": "595.91.07\n595.91.07"
+  },
+  "started_utc": "2026-12-08T19:45:41Z",
+  "finished_utc": "2026-12-08T19:45:41Z",
+  "command": [
+   "<repo>/examples/continuity_check.py",
+   "--device",
+   "cuda",
+   "--out",
+   "<repo>/runs/repro/continuity_cuda"
+  ]
+ }
+}

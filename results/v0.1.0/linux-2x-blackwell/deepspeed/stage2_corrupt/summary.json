@@ -1,0 +1,101 @@
+{
+ "stage": 2,
+ "corrupt": true,
+ "device": "cpu",
+ "ranks_agree": true,
+ "ok": true,
+ "ranks": [
+  {
+   "rank": 0,
+   "stage": 2,
+   "zero_stage_seen": 2,
+   "base_optimizer": "AdamW",
+   "wrapper": "DeepSpeedZeroOptimizer",
+   "steps": 151,
+   "last": [
+    151,
+    "restart",
+    1,
+    "optimizer_state_corruption",
+    [
+     1
+    ]
+   ],
+   "violations": 0,
+   "checked_steps": 151,
+   "in_step": true,
+   "stats_rows": 151,
+   "audit_ok": true,
+   "replay_ok": true,
+   "ok": true
+  },
+  {
+   "rank": 1,
+   "stage": 2,
+   "zero_stage_seen": 2,
+   "base_optimizer": "AdamW",
+   "wrapper": "DeepSpeedZeroOptimizer",
+   "steps": 151,
+   "last": [
+    151,
+    "restart",
+    1,
+    "optimizer_state_corruption",
+    [
+     1
+    ]
+   ],
+   "violations": 1,
+   "checked_steps": 151,
+   "in_step": true,
+   "stats_rows": 151,
+   "ok": true
+  }
+ ],
+ "provenance": {
+  "source": {
+   "commit": "dc1de2be993e6f77c6e12cc721418ef82950594f",
+   "trees": {
+    "src": "c95dd29e7b184e5e81b3408ec0e64f4476d98ee3",
+    "examples": "4d45efd323ff7cd8c68a4c45bf4face231c3ee8f",
+    "scripts": "6ef0daa46602d3c42aae2068e7ce47d37867f2d9",
+    "tests": "9cc55d8d802183740ee37cb78b25176dead73dde",
+    "pyproject.toml": "0f55e8c0c1420d863f4d456d4184b271f39180c6"
+   },
+   "dirty": false,
+   "content_sha256": "8b0110173e6969bd4dbe70ceefe1c0ce8de9dd0870f708ceae071229d019ad12",
+   "describe": "dc1de2b"
+  },
+  "environment": {
+   "python": "3.12.16",
+   "os": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+   "machine": "x86_64",
+   "processor": "x86_64",
+   "cpu_count": 24,
+   "torch": "2.11.0+cu128",
+   "numpy": "2.5.5",
+   "torch_cuda": "12.8",
+   "cudnn": 91900,
+   "torch_threads": 12,
+   "deterministic_algorithms": false,
+   "deepspeed": "0.20.2",
+   "gpus": [
+    "NVIDIA RTX PRO 4000 Blackwell",
+    "NVIDIA RTX PRO 4000 Blackwell"
+   ],
+   "gpu_driver": "595.91.07\n595.91.07"
+  },
+  "started_utc": "2026-12-08T19:40:51Z",
+  "finished_utc": "2026-12-08T19:40:52Z",
+  "command": [
+   "<repo>/examples/deepspeed_check.py",
+   "--stage",
+   "2",
+   "--corrupt",
+   "--device",
+   "cpu",
+   "--out",
+   "<repo>/runs/repro/deepspeed"
+  ]
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "variant": "no_rng",
+ "device": "cpu",
+ "components": {
+  "model": "match",
+  "optimizer": "match",
+  "scheduler": "match",
+  "scaler": "match",
+  "data": "match (repositioned)",
+  "rng": "NOT SAVED"
+ },
+ "weights_bitwise_equal": false,
+ "max_abs_weight_diff": 0.03009810298681259,
+ "optimizer_state_equal": false,
+ "losses_equal": false,
+ "first_differing_step": 301,
+ "scale": [
+  4194304.0,
+  4194304.0
+ ],
+ "rollback_check": {
+  "verdict": "mismatch",
+  "compared": 20,
+  "worst_rel_diff": 0.45357885274504967,
+  "why": "losses after the restore differ from the original run from step 301 (worst relative difference 0.454, limit 0.001): the restore did not reproduce the training state. Check that the data position, RNG, LR scheduler and gradient scaler were saved and restored"
+ }
+}

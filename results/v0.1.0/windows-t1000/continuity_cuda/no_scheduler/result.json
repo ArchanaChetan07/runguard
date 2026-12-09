@@ -1,0 +1,27 @@
+{
+ "variant": "no_scheduler",
+ "device": "cuda",
+ "components": {
+  "model": "match",
+  "optimizer": "match",
+  "scheduler": "saved, not restored (no object given)",
+  "scaler": "match",
+  "data": "match (repositioned)",
+  "rng": "match"
+ },
+ "weights_bitwise_equal": false,
+ "max_abs_weight_diff": 0.09043258428573608,
+ "optimizer_state_equal": false,
+ "losses_equal": false,
+ "first_differing_step": 303,
+ "scale": [
+  65536.0,
+  65536.0
+ ],
+ "rollback_check": {
+  "verdict": "mismatch",
+  "compared": 20,
+  "worst_rel_diff": 0.14161110160322027,
+  "why": "losses after the restore differ from the original run from step 303 (worst relative difference 0.142, limit 0.001): the restore did not reproduce the training state. Check that the data position, RNG, LR scheduler and gradient scaler were saved and restored"
+ }
+}

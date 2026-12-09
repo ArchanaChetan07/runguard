@@ -1,0 +1,36 @@
+$ /venv/main/bin/python <repo>/examples/deepspeed_check.py --stage 0 --device cpu --out <repo>/runs/repro/deepspeed
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+{"rank": 1, "stage": 0, "zero_stage_seen": 0, "base_optimizer": "AdamW", "wrapper": "AdamW", "steps": 300, "last": [300, "continue", null, null, []], "violations": 0, "checked_steps": 300, "in_step": true, "stats_rows": 300, "checkpoint_files": 1, "incomplete_rank1": [], "rollback_check": "exact", "rollback_compared": 100, "ok": true}
+{"rank": 0, "stage": 0, "zero_stage_seen": 0, "base_optimizer": "AdamW", "wrapper": "AdamW", "steps": 300, "last": [300, "continue", null, null, []], "violations": 0, "checked_steps": 300, "in_step": true, "stats_rows": 300, "checkpoint_files": 1, "incomplete_rank0": [], "rollback_check": "exact", "rollback_compared": 100, "resume_verified": true, "components": {"data": "match (repositioned)", "model": "match", "optimizer": "match", "rng": "match", "scheduler": "not saved"}, "audit_ok": true, "replay_ok": true, "ok": true}
+stage 0: ranks agree=True ok=True
+$ /venv/main/bin/python <repo>/examples/deepspeed_check.py --stage 0 --corrupt --device cpu --out <repo>/runs/repro/deepspeed
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+{"rank": 1, "stage": 0, "zero_stage_seen": 0, "base_optimizer": "AdamW", "wrapper": "AdamW", "steps": 151, "last": [151, "restart", 1, "optimizer_state_corruption", [1]], "violations": 1, "checked_steps": 151, "in_step": true, "stats_rows": 151, "ok": true}
+{"rank": 0, "stage": 0, "zero_stage_seen": 0, "base_optimizer": "AdamW", "wrapper": "AdamW", "steps": 151, "last": [151, "restart", 1, "optimizer_state_corruption", [1]], "violations": 0, "checked_steps": 151, "in_step": true, "stats_rows": 151, "audit_ok": true, "replay_ok": true, "ok": true}
+stage 0 corrupt: ranks agree=True ok=True
+$ /venv/main/bin/python <repo>/examples/deepspeed_check.py --stage 1 --device cpu --out <repo>/runs/repro/deepspeed
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+{"rank": 1, "stage": 1, "zero_stage_seen": 1, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 300, "last": [300, "continue", null, null, []], "violations": 0, "checked_steps": 300, "in_step": true, "stats_rows": 300, "checkpoint_files": 3, "incomplete_rank1": [], "rollback_check": "exact", "rollback_compared": 100, "ok": true}
+{"rank": 0, "stage": 1, "zero_stage_seen": 1, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 300, "last": [300, "continue", null, null, []], "violations": 0, "checked_steps": 300, "in_step": true, "stats_rows": 300, "checkpoint_files": 3, "incomplete_rank0": [], "rollback_check": "exact", "rollback_compared": 100, "resume_verified": true, "components": {"data": "match (repositioned)", "model": "match", "optimizer": "match", "rng": "match", "scheduler": "not saved"}, "audit_ok": true, "replay_ok": true, "ok": true}
+stage 1: ranks agree=True ok=True
+$ /venv/main/bin/python <repo>/examples/deepspeed_check.py --stage 1 --corrupt --device cpu --out <repo>/runs/repro/deepspeed
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+{"rank": 1, "stage": 1, "zero_stage_seen": 1, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 151, "last": [151, "restart", 1, "optimizer_state_corruption", [1]], "violations": 1, "checked_steps": 151, "in_step": true, "stats_rows": 151, "ok": true}
+{"rank": 0, "stage": 1, "zero_stage_seen": 1, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 151, "last": [151, "restart", 1, "optimizer_state_corruption", [1]], "violations": 0, "checked_steps": 151, "in_step": true, "stats_rows": 151, "audit_ok": true, "replay_ok": true, "ok": true}
+stage 1 corrupt: ranks agree=True ok=True
+$ /venv/main/bin/python <repo>/examples/deepspeed_check.py --stage 2 --device cpu --out <repo>/runs/repro/deepspeed
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+{"rank": 1, "stage": 2, "zero_stage_seen": 2, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 300, "last": [300, "continue", null, null, []], "violations": 0, "checked_steps": 300, "in_step": true, "stats_rows": 300, "checkpoint_files": 3, "incomplete_rank1": [], "rollback_check": "exact", "rollback_compared": 100, "ok": true}
+{"rank": 0, "stage": 2, "zero_stage_seen": 2, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 300, "last": [300, "continue", null, null, []], "violations": 0, "checked_steps": 300, "in_step": true, "stats_rows": 300, "checkpoint_files": 3, "incomplete_rank0": [], "rollback_check": "exact", "rollback_compared": 100, "resume_verified": true, "components": {"data": "match (repositioned)", "model": "match", "optimizer": "match", "rng": "match", "scheduler": "not saved"}, "audit_ok": true, "replay_ok": true, "ok": true}
+stage 2: ranks agree=True ok=True
+$ /venv/main/bin/python <repo>/examples/deepspeed_check.py --stage 2 --corrupt --device cpu --out <repo>/runs/repro/deepspeed
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+DeepSpeed deepspeed.ops.comm.deepspeed_shm_comm_op built successfully
+{"rank": 1, "stage": 2, "zero_stage_seen": 2, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 151, "last": [151, "restart", 1, "optimizer_state_corruption", [1]], "violations": 1, "checked_steps": 151, "in_step": true, "stats_rows": 151, "ok": true}
+{"rank": 0, "stage": 2, "zero_stage_seen": 2, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 151, "last": [151, "restart", 1, "optimizer_state_corruption", [1]], "violations": 0, "checked_steps": 151, "in_step": true, "stats_rows": 151, "audit_ok": true, "replay_ok": true, "ok": true}
+stage 2 corrupt: ranks agree=True ok=True

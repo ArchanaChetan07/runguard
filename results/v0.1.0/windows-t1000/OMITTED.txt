@@ -1,0 +1,8 @@
+Audit logs left out: each records something that identifies the machine's owner, either the
+absolute path of its checkpoint files (under the user's home directory) or the machine's host name
+(in a liveness report). The logs are hash-chained, so neither can be removed without breaking
+`runguard verify`. The stage's summary and per-rank reports are included (paths shown as <repo>,
+the host as <host>); re-run the stage to regenerate a log.
+
+distributed/dead/runguard.jsonl
+distributed/hung/runguard.jsonl

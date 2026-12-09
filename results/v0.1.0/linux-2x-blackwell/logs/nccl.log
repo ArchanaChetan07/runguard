@@ -1,0 +1,33 @@
+$ /venv/main/bin/python <repo>/examples/multigpu_faults.py --spawn 2 --backend nccl --device cuda --scenario all --out <repo>/runs/repro/nccl
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1208 19:37:32.625032378 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+clean     PASS (9s): ranks agree=True, rollback check ['exact', 'exact'], restore {'model': 'match', 'optimizer': 'match', 'scheduler': 'not saved', 'scaler': 'not saved', 'data': 'match (returned to the caller to reposition the data)', 'rng': 'match'}
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1208 19:37:40.231197932 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+bitflip   PASS (6s): last decision per rank {1: [151, 'restart', 1, 'optimizer_state_corruption', [1]], 0: [151, 'restart', 1, 'optimizer_state_corruption', [1]]}
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1208 19:37:46.810341490 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+gradient  PASS (6s): last decision per rank {1: [150, 'restart', 1, 'replica_inconsistency', [1]], 0: [150, 'restart', 1, 'replica_inconsistency', [1]]}
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1208 19:37:52.400785384 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+dead      PASS (25s): rank 0: rank(s) [1] stopped responding (process died or its host / network is partitioned)
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1208 19:38:17.666578933 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+hung      PASS (26s): rank 0: rank(s) [1] are alive but not in the collective the others are blocked in (hung in compute / I/O): rank 1: examples/multigpu_faults.py:117 worker
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1208 19:38:43.361383613 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+recover   PASS (9s): restart per rank {1: [151, 'restart', 1, 'optimizer_state_corruption', [1]], 0: [151, 'restart', 1, 'optimizer_state_corruption', [1]]}; plan ok [True, True]; incomplete [[], []]; rollback check {1: 'exact', 0: 'exact'}; last decision {1: [299, 'continue'], 0: [299, 'continue']}; final weights identical across ranks: True

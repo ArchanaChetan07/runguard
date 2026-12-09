@@ -1,0 +1,36 @@
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch convnet --seed 0 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_adam999 --seed 0 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_postln --seed 0 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_preln --seed 0 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch lstm --seed 0 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch mlp --seed 0 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch convnet --seed 2 --steps 20000 --device cuda --threads 2 --out <repo>\runs\repro\fa
+mlp s0 cpu: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch convnet --seed 1 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+convnet s2 cuda: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_adam999 --seed 2 --steps 20000 --device cuda --threads 2 --out <repo>\runs\repro\fa
+convnet s0 cpu: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_adam999 --seed 1 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+convnet s1 cpu: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_postln --seed 1 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+gpt_adam999 s2 cuda: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_postln --seed 2 --steps 20000 --device cuda --threads 2 --out <repo>\runs\repro\fa
+gpt_postln s2 cuda: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_preln --seed 2 --steps 20000 --device cuda --threads 2 --out <repo>\runs\repro\fa
+gpt_preln s2 cuda: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch lstm --seed 2 --steps 20000 --device cuda --threads 2 --out <repo>\runs\repro\fa
+lstm s2 cuda: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch mlp --seed 2 --steps 20000 --device cuda --threads 2 --out <repo>\runs\repro\fa
+mlp s2 cuda: exit 0
+lstm s0 cpu: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch gpt_preln --seed 1 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+gpt_preln s0 cpu: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch lstm --seed 1 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+gpt_adam999 s0 cpu: exit 0
+$ ~\anaconda3\python.exe <repo>\examples\false_alarms.py --arch mlp --seed 1 --steps 20000 --device cpu --threads 2 --out <repo>\runs\repro\fa
+gpt_postln s0 cpu: exit 0
+mlp s1 cpu: exit 0
+gpt_adam999 s1 cpu: exit 0
+gpt_postln s1 cpu: exit 0
+gpt_preln s1 cpu: exit 0
+lstm s1 cpu: exit 0

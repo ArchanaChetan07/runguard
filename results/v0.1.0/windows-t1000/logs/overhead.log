@@ -1,0 +1,11 @@
+$ ~\anaconda3\python.exe <repo>\examples\overhead.py --device cuda --out <repo>\runs\repro\overhead.json
+model 4.9M params (d=256, L=6) on cuda; median step 50.9 ms without RunGuard
+  off                       50.9 ms   +0.0%  (95% CI +0.0% to +0.0%)
+  every 10                  51.5 ms   +1.3%  (95% CI +0.6% to +4.2%)
+  every 1, no sampling      61.7 ms  +21.3%  (95% CI +20.6% to +24.9%)
+  every 1 (default)         64.4 ms  +26.6%  (95% CI +25.8% to +31.2%)
+model 25.5M params (d=512, L=8) on cuda; median step 225.2 ms without RunGuard
+  off                      225.2 ms   +0.0%  (95% CI +0.0% to +0.0%)
+  every 10                 231.4 ms   +2.7%  (95% CI +0.6% to +4.7%)
+  every 1, no sampling     262.3 ms  +16.5%  (95% CI +15.9% to +21.4%)
+  every 1 (default)        263.5 ms  +17.0%  (95% CI +16.2% to +17.4%)

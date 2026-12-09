@@ -1,0 +1,46 @@
+$ /venv/main/bin/python <repo>/examples/continuity_check.py --device cuda --out <repo>/runs/repro/continuity_cuda
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+full          weights equal True  (max diff 0), optimizer state equal True , losses equal True  (first diff at None); rollback check exact; restore: model: match, optimizer: match, scheduler: match, scaler: match, data: match, rng: match
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+rng_before_data weights equal True  (max diff 0), optimizer state equal True , losses equal True  (first diff at None); rollback check exact; restore: model: match, optimizer: match, scheduler: match, scaler: match, data: match, rng: match
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+no_rng        weights equal False (max diff 0.0293), optimizer state equal False, losses equal False (first diff at 301); rollback check mismatch; restore: model: match, optimizer: match, scheduler: match, scaler: match, data: match, rng: NOT SAVED
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+no_data       weights equal False (max diff 0.0311), optimizer state equal False, losses equal False (first diff at 301); rollback check mismatch; restore: model: match, optimizer: match, scheduler: match, scaler: match, data: match, rng: match
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+no_scheduler  weights equal False (max diff 0.0887), optimizer state equal False, losses equal False (first diff at 303); rollback check mismatch; restore: model: match, optimizer: match, scheduler: saved, not restored, scaler: match, data: match, rng: match
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+<repo>/examples/continuity_check.py:110: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  tot += float(loss)
+no_scaler     weights equal False (max diff 0.004), optimizer state equal False, losses equal False (first diff at 352); rollback check mismatch; restore: model: match, optimizer: match, scheduler: match, scaler: saved, not restored, data: match, rng: match

@@ -1,0 +1,1 @@
+{"rank": 1, "stage": 2, "zero_stage_seen": 2, "base_optimizer": "AdamW", "wrapper": "DeepSpeedZeroOptimizer", "steps": 300, "last": [300, "continue", null, null, []], "violations": 0, "checked_steps": 300, "in_step": true, "stats_rows": 300, "checkpoint_files": 3, "incomplete_rank1": [], "rollback_check": "exact", "rollback_compared": 100, "ok": true}

@@ -1,0 +1,67 @@
+{
+ "arch": "mlp",
+ "seed": 2,
+ "device": "cuda",
+ "steps": 20000,
+ "seconds": 291,
+ "burn_in": 1000,
+ "corpus": null,
+ "integrity_sampled_elements": 6420000,
+ "alarms": 0,
+ "incidents": [],
+ "would_halt": [],
+ "integrity_violations": 0,
+ "integrity_checked_steps": 20000,
+ "checkpoints": 19,
+ "checkpoints_verified": 19,
+ "final_loss": 0.010823264718055725,
+ "provenance": {
+  "source": {
+   "commit": "dc1de2be993e6f77c6e12cc721418ef82950594f",
+   "trees": {
+    "src": "c95dd29e7b184e5e81b3408ec0e64f4476d98ee3",
+    "examples": "4d45efd323ff7cd8c68a4c45bf4face231c3ee8f",
+    "scripts": "6ef0daa46602d3c42aae2068e7ce47d37867f2d9",
+    "tests": "9cc55d8d802183740ee37cb78b25176dead73dde",
+    "pyproject.toml": "0f55e8c0c1420d863f4d456d4184b271f39180c6"
+   },
+   "dirty": false,
+   "content_sha256": "8b0110173e6969bd4dbe70ceefe1c0ce8de9dd0870f708ceae071229d019ad12",
+   "describe": "dc1de2b"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 2,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-08T20:54:51Z",
+  "finished_utc": "2026-12-08T20:59:45Z",
+  "command": [
+   "<repo>/examples/false_alarms.py",
+   "--arch",
+   "mlp",
+   "--seed",
+   "2",
+   "--steps",
+   "20000",
+   "--device",
+   "cuda",
+   "--threads",
+   "2",
+   "--out",
+   "<repo>\\runs\\repro\\fa"
+  ]
+ }
+}

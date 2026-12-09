@@ -1,0 +1,31 @@
+$ ~\anaconda3\python.exe <repo>\examples\multigpu_faults.py --spawn 2 --backend gloo --device cuda --scenario all --out runs\repro\distributed
+[W1208 12:13:14.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:55503 (system error: 10049 - The requested address is not valid in its context.).
+[W1208 12:13:14.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:55503 (system error: 10049 - The requested address is not valid in its context.).
+[rank0]:[W1208 12:13:19.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:55503 (system error: 10049 - The requested address is not valid in its context.).
+[rank1]:[W1208 12:13:19.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:55503 (system error: 10049 - The requested address is not valid in its context.).
+clean     PASS (50s): ranks agree=True, rollback check ['exact', 'exact'], restore {'model': 'match', 'optimizer': 'match', 'scheduler': 'not saved', 'scaler': 'not saved', 'data': 'match (returned to the caller to reposition the data)', 'rng': 'match'}
+[W1208 12:14:03.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:55562 (system error: 10049 - The requested address is not valid in its context.).
+[W1208 12:14:03.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:55562 (system error: 10049 - The requested address is not valid in its context.).
+[rank1]:[W1208 12:14:08.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:55562 (system error: 10049 - The requested address is not valid in its context.).
+[rank0]:[W1208 12:14:08.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:55562 (system error: 10049 - The requested address is not valid in its context.).
+bitflip   PASS (29s): last decision per rank {0: [151, 'restart', 1, 'optimizer_state_corruption', [1]], 1: [151, 'restart', 1, 'optimizer_state_corruption', [1]]}
+[W1208 12:14:33.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:54070 (system error: 10049 - The requested address is not valid in its context.).
+[W1208 12:14:33.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:54070 (system error: 10049 - The requested address is not valid in its context.).
+[rank1]:[W1208 12:14:38.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:54070 (system error: 10049 - The requested address is not valid in its context.).
+[rank0]:[W1208 12:14:38.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:54070 (system error: 10049 - The requested address is not valid in its context.).
+gradient  PASS (30s): last decision per rank {0: [150, 'restart', 1, 'replica_inconsistency', [1]], 1: [150, 'restart', 1, 'replica_inconsistency', [1]]}
+[W1208 12:15:03.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:54103 (system error: 10049 - The requested address is not valid in its context.).
+[W1208 12:15:03.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:54103 (system error: 10049 - The requested address is not valid in its context.).
+[rank1]:[W1208 12:15:08.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:54103 (system error: 10049 - The requested address is not valid in its context.).
+[rank0]:[W1208 12:15:08.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:54103 (system error: 10049 - The requested address is not valid in its context.).
+dead      PASS (43s): rank 0: rank(s) [1] stopped responding (process died or its host / network is partitioned)
+[W1208 12:15:46.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:52523 (system error: 10049 - The requested address is not valid in its context.).
+[W1208 12:15:46.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:52523 (system error: 10049 - The requested address is not valid in its context.).
+[rank1]:[W1208 12:15:51.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:52523 (system error: 10049 - The requested address is not valid in its context.).
+[rank0]:[W1208 12:15:51.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:52523 (system error: 10049 - The requested address is not valid in its context.).
+hung      PASS (44s): rank 0: rank(s) [1] are alive but not in the collective the others are blocked in (hung in compute / I/O): rank 1: examples/multigpu_faults.py:117 worker
+[W1208 12:16:30.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:52334 (system error: 10049 - The requested address is not valid in its context.).
+[W1208 12:16:30.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:52334 (system error: 10049 - The requested address is not valid in its context.).
+[rank1]:[W1208 12:16:35.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:52334 (system error: 10049 - The requested address is not valid in its context.).
+[rank0]:[W1208 12:16:35.000000000 socket.cpp:759] [c10d] The client socket has failed to connect to [kubernetes.docker.internal]:52334 (system error: 10049 - The requested address is not valid in its context.).
+recover   PASS (52s): restart per rank {0: [151, 'restart', 1, 'optimizer_state_corruption', [1]], 1: [151, 'restart', 1, 'optimizer_state_corruption', [1]]}; plan ok [True, True]; incomplete [[], []]; rollback check {0: 'exact', 1: 'exact'}; last decision {0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True

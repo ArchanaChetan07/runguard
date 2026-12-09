@@ -1,0 +1,45 @@
+{
+ "what": "three CPU false-alarm runs re-run from the same fresh clone of dc1de2b on the same machine, compared with the published runs in ../fa/",
+ "compared": [
+  "series.npz: loss and gradient norm of every step, bitwise (values and dtype)",
+  "summary.json: alarms, incidents, would_halt, integrity_violations, integrity_checked_steps, integrity_sampled_elements, checkpoints, checkpoints_verified, final_loss",
+  "audit log: every record's kind, step and data, except the header and close records, which hold wall-clock times"
+ ],
+ "runs": {
+  "mlp_s0": {
+   "steps": 20000,
+   "series_bitwise_equal": true,
+   "counts_equal": true,
+   "audit_records_equal": true,
+   "audit_records": 221,
+   "alarms": 0,
+   "incidents": []
+  },
+  "convnet_s0": {
+   "steps": 20000,
+   "series_bitwise_equal": true,
+   "counts_equal": true,
+   "audit_records_equal": true,
+   "audit_records": 221,
+   "alarms": 0,
+   "incidents": []
+  },
+  "gpt_postln_s0": {
+   "steps": 20000,
+   "series_bitwise_equal": true,
+   "counts_equal": true,
+   "audit_records_equal": true,
+   "audit_records": 228,
+   "alarms": 1,
+   "incidents": [
+    [
+     1,
+     16521,
+     "alarm",
+     "benign_fluctuation",
+     "continue"
+    ]
+   ]
+  }
+ }
+}

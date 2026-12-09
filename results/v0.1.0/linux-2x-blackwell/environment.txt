@@ -1,0 +1,18 @@
+# Linux leg environment, captured 2026-12-08T19:58Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+6.8.0-149-generic
+CPU(s):                                  24
+Model name:                              AMD Ryzen Threadripper PRO 5945WX 12-Cores
+CPU(s) scaling MHz:                      38%
+RAM 125 GiB
+0, NVIDIA RTX PRO 4000 Blackwell, 24467 MiB, 595.91.07, 12.0
+1, NVIDIA RTX PRO 4000 Blackwell, 24467 MiB, 595.91.07, 12.0
+GPU0	 X 	PHB	0-23	0		N/A
+GPU1	PHB	 X 	0-23	0		N/A
+
+python 3.12.16
+torch 2.11.0+cu128 cuda 12.8 cudnn 91900
+nccl 2.28.9
+numpy 2.5.5
+deepspeed 0.20.2
+pandas 3.1.2

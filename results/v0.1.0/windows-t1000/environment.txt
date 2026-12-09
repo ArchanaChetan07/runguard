@@ -1,0 +1,9 @@
+# Windows leg environment (the same record is in every result file's provenance.environment)
+OS          Windows 11 Pro (build 26300)
+CPU         13th Gen Intel Core i7-13700, 16 cores, 24 threads
+RAM         32 GB
+GPU         NVIDIA T1000 8GB (Turing), driver 596.51, also driving the display
+python      3.11.5 (Anaconda)
+torch       2.6.0+cu124 (CUDA 12.4, cuDNN 9.1.0)
+numpy       1.26.4
+DeepSpeed   not installed: the DeepSpeed and NCCL stages ran on the Linux machine

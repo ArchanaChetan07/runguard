@@ -1,0 +1,27 @@
+{
+ "variant": "no_scaler",
+ "device": "cuda",
+ "components": {
+  "model": "match",
+  "optimizer": "match",
+  "scheduler": "match",
+  "scaler": "saved, not restored (no object given)",
+  "data": "match (repositioned)",
+  "rng": "match"
+ },
+ "weights_bitwise_equal": false,
+ "max_abs_weight_diff": 0.002943003550171852,
+ "optimizer_state_equal": false,
+ "losses_equal": false,
+ "first_differing_step": 353,
+ "scale": [
+  32768.0,
+  65536.0
+ ],
+ "rollback_check": {
+  "verdict": "mismatch",
+  "compared": 53,
+  "worst_rel_diff": 0.006067111602636088,
+  "why": "the first 20 losses after the restore equal the original run's bit for bit, then they differ from step 353 (relative 0.00607): state that acts later was not restored (gradient-scaler growth / backoff, scheduler milestones, data at an epoch boundary)"
+ }
+}

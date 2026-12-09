@@ -1,0 +1,27 @@
+$ ~\anaconda3\python.exe <repo>\examples\validate_integrity.py --device cpu --out <repo>\runs\repro\integrity_cpu.json
+cpu/Adam/for/fp32: clean violations 0 / 200 steps, faults [xxxx.xxxx] 18s
+cpu/Adam/foreach/fp32: clean violations 0 / 200 steps, faults [xxxx.xxxx] 38s
+cpu/Adam/fused/fp32: clean violations 0 / 200 steps, faults [xxxx.xxxx] 59s
+cpu/AdamW/for/fp32: clean violations 0 / 200 steps, faults [xxxx.xxxx] 80s
+cpu/AdamW/foreach/fp32: clean violations 0 / 200 steps, faults [xxxx.xxxx] 101s
+cpu/AdamW/fused/fp32: clean violations 0 / 200 steps, faults [xxxx.xxxx] 121s
+cpu/NAdam/for/fp32: clean violations 0 / 200 steps, faults [xxxx.x...] 143s
+cpu/NAdam/foreach/fp32: clean violations 0 / 200 steps, faults [xxxx.x...] 162s
+cpu/RAdam/for/fp32: clean violations 0 / 200 steps, faults [xxxx.....] 182s
+cpu/RAdam/foreach/fp32: clean violations 0 / 200 steps, faults [xxxx.....] 201s
+cpu/Adamax/for/fp32: clean violations 0 / 200 steps, faults [xxxx.x...] 219s
+cpu/Adamax/foreach/fp32: clean violations 0 / 200 steps, faults [xxxx.x...] 237s
+cpu/Adam/foreach/fp32/amsgrad=True: clean violations 0 / 200 steps, faults [xxxx.xxxx] 259s
+cpu/AdamW/foreach/fp32/maximize=True: clean violations 0 / 200 steps, faults [xxxx.xxxx] 279s
+cpu/Adam/foreach/fp32/wd=0.0: clean violations 0 / 200 steps, faults [xxxx.xxxx] 298s
+cpu/NAdam/foreach/fp32/decoupled_weight_decay=True: clean violations 0 / 200 steps, faults [xxxx.x...] 316s
+cpu/AdamW/foreach/fp32/accum=1: clean violations 0 / 200 steps, faults [xxxx.xxxx] 333s
+cpu/AdamW/foreach/fp32/accum=8: clean violations 0 / 200 steps, faults [xxxx.xxxx] 373s
+cpu/Adam/foreach/amp_bf16: clean violations 0 / 200 steps, faults [xxxx.xxxx] 451s
+cpu/Adam/fused/amp_bf16: clean violations 0 / 200 steps, faults [xxxx.xxxx] 528s
+cpu/AdamW/foreach/amp_bf16: clean violations 0 / 200 steps, faults [xxxx.xxxx] 616s
+cpu/AdamW/fused/amp_bf16: clean violations 0 / 200 steps, faults [xxxx.xxxx] 698s
+cpu/Adam/foreach/bf16_params: clean violations 0 / 200 steps, faults [xxxxx...x] 781s
+cpu/Adam/fused/bf16_params: clean violations 0 / 200 steps, faults [xxxxx...x] 863s
+cpu/AdamW/foreach/bf16_params: clean violations 0 / 200 steps, faults [xxxxx...x] 946s
+cpu/AdamW/fused/bf16_params: clean violations 0 / 200 steps, faults [xxxxx...x] 1029s

@@ -1,0 +1,59 @@
+{
+ "stage": "sampling",
+ "started_utc": "2026-12-08T20:02:11Z",
+ "commands": [
+  [
+   "~\\anaconda3\\python.exe",
+   "<repo>\\examples\\sampling_detection.py",
+   "--out",
+   "<repo>\\runs\\repro\\sampling.json"
+  ]
+ ],
+ "returncodes": [
+  0
+ ],
+ "ok": true,
+ "seconds": 2202,
+ "log": "<repo>\\runs\\repro\\logs\\sampling.log",
+ "provenance": {
+  "source": {
+   "commit": "dc1de2be993e6f77c6e12cc721418ef82950594f",
+   "trees": {
+    "src": "c95dd29e7b184e5e81b3408ec0e64f4476d98ee3",
+    "examples": "4d45efd323ff7cd8c68a4c45bf4face231c3ee8f",
+    "scripts": "6ef0daa46602d3c42aae2068e7ce47d37867f2d9",
+    "tests": "9cc55d8d802183740ee37cb78b25176dead73dde",
+    "pyproject.toml": "0f55e8c0c1420d863f4d456d4184b271f39180c6"
+   },
+   "dirty": false,
+   "content_sha256": "8b0110173e6969bd4dbe70ceefe1c0ce8de9dd0870f708ceae071229d019ad12",
+   "describe": "dc1de2b"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 16,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-08T19:44:56Z",
+  "finished_utc": "2026-12-08T20:38:53Z",
+  "command": [
+   "scripts/reproduce.py",
+   "--out",
+   "runs/repro",
+   "--only",
+   "integrity_cpu,sampling,continuity_cpu"
+  ]
+ }
+}

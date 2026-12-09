@@ -1,0 +1,21 @@
+$ ~\anaconda3\python.exe <repo>\examples\demo_gpt.py --device cuda --out runs\repro\demo
+model: 0.87M parameters on cuda
+step 0 loss 5.570 continue 1s
+step 500 loss 2.501 continue 35s
+step 1000 loss 2.143 continue 70s
+step 1500 loss 5.475 watch 108s
+step 2000 loss 1.774 continue 146s
+step 2500 loss 3.297 watch 183s
+step 2501: ROLLBACK (divergence): loss has not returned to its baseline band (1.808 + max(3.0 sigma, 1%)) within 300 steps of the excursion at step 2201; last out-of-band loss at step 2501, peak 5.374. Roll back to the checkpoint at step 2000 (runs\repro\demo\ckpt\step002000.pt, verified, complete).
+  pre-flight step002000.pt: ok: file sha256 matches (1 file(s), 10620885 bytes); optimizer state verified at save; complete training state (model, optimizer, rng, data)
+  restored step 2000: model match, optimizer match, scheduler not saved, scaler not saved, data match, rng match
+step 2500 loss 1.649 continue 223s
+step 3000: RESTART (optimizer_state_corruption): optimizer-state invariant failed at step 3000: between_exp_avg on blocks.1.qkv.weight (rank 0); worst |observed - expected| is 9.87e+45x the float tolerance. The state is not what the optimizer computes: suspect hardware or memory corruption. Restart: take the node of suspect rank(s) [0] out of service, roll back to the checkpoint at step 2750 (runs\repro\demo\ckpt\step002750.pt, verified, complete).
+  pre-flight step002750.pt: ok: file sha256 matches (1 file(s), 10638805 bytes); optimizer state verified at save; complete training state (model, optimizer, rng, data)
+  restored step 2750: model match, optimizer match, scheduler not saved, scaler not saved, data match, rng match
+step 3000 loss 1.798 continue 282s
+step 3500 loss 1.508 continue 322s
+done in 365s; 4751 steps run (751 repeated after restores); incidents: [(1, 'recoverable_spike', 'continue'), (2, 'divergence', 'rollback'), (3, 'optimizer_state_corruption', 'restart')]
+rollback check after restoring step 2000: close (the first 20 losses after the restore match the original run within 1.2e-07 (relative; limit 0.001): non-deterministic kernels)
+rollback check after restoring step 2750: close (the first 20 losses after the restore match the original run within 2.1e-07 (relative; limit 0.001): non-deterministic kernels)
+report: runs\repro\demo\runguard.report.md

@@ -1,0 +1,11 @@
+lstm s1 step 0 loss 5.5468 continue 0s
+lstm s1 step 2000 loss 1.5673 continue 384s
+lstm s1 step 4000 loss 1.6420 continue 715s
+lstm s1 step 6000 loss 1.4136 continue 961s
+lstm s1 step 8000 loss 1.5191 continue 1455s
+lstm s1 step 10000 loss 1.3656 continue 1971s
+lstm s1 step 12000 loss 1.2614 continue 2460s
+lstm s1 step 14000 loss 1.3355 continue 6587s
+lstm s1 step 16000 loss 1.3900 continue 6809s
+lstm s1 step 18000 loss 1.3933 continue 7027s
+{"arch": "lstm", "seed": 1, "device": "cpu", "steps": 20000, "seconds": 7230, "burn_in": 1000, "corpus": {"name": "enwik8", "bytes": 40000000, "sha256": "dbfcd76b5b479957414650c12340899b9e557f882ba1a4c9407b96b7be0afb0c"}, "integrity_sampled_elements": 10240000, "alarms": 0, "incidents": [], "would_halt": [], "integrity_violations": 0, "integrity_checked_steps": 20000, "checkpoints": 19, "checkpoints_verified": 19, "final_loss": 1.4581904411315918, "provenance": {"source": {"commit": null, "trees": null, "dirty": null, "content_sha256": "8b0110173e6969bd4dbe70ceefe1c0ce8de9dd0870f708ceae071229d019ad12"}, "environment": {"python": "3.11.5", "os": "Windows-10-10.0.26300-SP0", "machine": "AMD64", "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel", "cpu_count": 24, "torch": "2.6.0+cu124", "numpy": "1.26.4", "torch_cuda": "12.4", "cudnn": 90100, "torch_threads": 2, "deterministic_algorithms": false, "gpus": ["NVIDIA T1000 8GB"], "gpu_driver": null}, "started_utc": "2026-12-08T21:10:55Z", "finished_utc": "2026-12-08T23:11:28Z", "command": ["<repo>/examples/false_alarms.py", "--arch", "lstm", "--seed", "1", "--steps", "20000", "--device", "cpu", "--threads", "2", "--out", "<repo>\\runs\\repro\\fa"]}}

@@ -1,0 +1,1 @@
+a5cbbcd Commit the detector reference data that .gitignore was hiding

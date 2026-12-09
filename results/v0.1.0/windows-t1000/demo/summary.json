@@ -1,0 +1,98 @@
+{
+ "steps": 4000,
+ "steps_run": 4751,
+ "seconds": 365,
+ "corpus": {
+  "name": "enwik8",
+  "bytes": 40000000,
+  "sha256": "dbfcd76b5b479957414650c12340899b9e557f882ba1a4c9407b96b7be0afb0c"
+ },
+ "faults": {
+  "shard": 1500,
+  "lr": 2200,
+  "bitflip": 3000
+ },
+ "incidents": [
+  {
+   "id": 1,
+   "opened": 1500,
+   "trigger": "loss_excursion",
+   "classification": "recoverable_spike",
+   "action": "continue"
+  },
+  {
+   "id": 2,
+   "opened": 2201,
+   "trigger": "loss_excursion",
+   "classification": "divergence",
+   "action": "rollback"
+  },
+  {
+   "id": 3,
+   "opened": 3000,
+   "trigger": "integrity",
+   "classification": "optimizer_state_corruption",
+   "action": "restart"
+  }
+ ],
+ "rollback_checks": [
+  {
+   "checkpoint_step": 2000,
+   "verdict": "close",
+   "compared": 20,
+   "worst_rel_diff": 1.1909337075088252e-07,
+   "why": "the first 20 losses after the restore match the original run within 1.2e-07 (relative; limit 0.001): non-deterministic kernels"
+  },
+  {
+   "checkpoint_step": 2750,
+   "verdict": "close",
+   "compared": 20,
+   "worst_rel_diff": 2.0582903716675507e-07,
+   "why": "the first 20 losses after the restore match the original run within 2.1e-07 (relative; limit 0.001): non-deterministic kernels"
+  }
+ ],
+ "checkpoints": 17,
+ "checkpoints_verified": 17,
+ "final_loss": 1.5243903398513794,
+ "provenance": {
+  "source": {
+   "commit": "4673a5068a18cd582aa2b8df3f98703b00f3e7a7",
+   "trees": {
+    "src": "c95dd29e7b184e5e81b3408ec0e64f4476d98ee3",
+    "examples": "4d45efd323ff7cd8c68a4c45bf4face231c3ee8f",
+    "scripts": "ea15ca95716d105aec9b84ec0a3e0dd08cbf6534",
+    "tests": "752518ffdb54b653b349a296edbef09b709369e2",
+    "pyproject.toml": "0f55e8c0c1420d863f4d456d4184b271f39180c6"
+   },
+   "dirty": false,
+   "content_sha256": "1fb63b0853a07ea7d5bc14b79401dd13c25ab299d2429bab597c8667fcd7ace3",
+   "describe": "4673a50"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 16,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-08T20:17:24Z",
+  "finished_utc": "2026-12-08T20:23:35Z",
+  "command": [
+   "<repo>/examples/demo_gpt.py",
+   "--device",
+   "cuda",
+   "--out",
+   "runs\\repro\\demo"
+  ]
+ }
+}

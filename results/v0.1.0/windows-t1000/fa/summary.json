@@ -1,0 +1,296 @@
+{
+ "convnet": {
+  "runs": 3,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "monitored_steps": 57000,
+  "alarms": 0,
+  "alarms_per_1k": 0.0,
+  "alarms_per_1k_ci95": [
+   0.0,
+   0.06471718340550764
+  ],
+  "windows": 57,
+  "windows_with_incident": 0,
+  "window_rate": 0.0,
+  "window_rate_ci95": [
+   0.0,
+   0.06266748091448493
+  ],
+  "incidents": 0,
+  "by_class": {},
+  "would_halt": 0,
+  "integrity_violations": 0,
+  "integrity_checked_steps": 60000,
+  "sampled_elements": 25577142,
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "checkpoints": 57,
+  "checkpoints_verified": 57,
+  "final_loss": [
+   1.8562,
+   1.364,
+   1.6362
+  ]
+ },
+ "gpt_adam999": {
+  "runs": 3,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "monitored_steps": 57000,
+  "alarms": 0,
+  "alarms_per_1k": 0.0,
+  "alarms_per_1k_ci95": [
+   0.0,
+   0.06471718340550764
+  ],
+  "windows": 57,
+  "windows_with_incident": 0,
+  "window_rate": 0.0,
+  "window_rate_ci95": [
+   0.0,
+   0.06266748091448493
+  ],
+  "incidents": 0,
+  "by_class": {},
+  "would_halt": 0,
+  "integrity_violations": 0,
+  "integrity_checked_steps": 60000,
+  "sampled_elements": 30720000,
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "checkpoints": 57,
+  "checkpoints_verified": 57,
+  "final_loss": [
+   1.1969,
+   1.4716,
+   1.379
+  ]
+ },
+ "gpt_postln": {
+  "runs": 3,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "monitored_steps": 57000,
+  "alarms": 1,
+  "alarms_per_1k": 0.017543859649122806,
+  "alarms_per_1k_ci95": [
+   0.0004441720698998224,
+   0.09774812966559471
+  ],
+  "windows": 57,
+  "windows_with_incident": 1,
+  "window_rate": 0.017543859649122806,
+  "window_rate_ci95": [
+   0.00044407344008939235,
+   0.09391684189191082
+  ],
+  "incidents": 1,
+  "by_class": {
+   "benign_fluctuation": 1
+  },
+  "would_halt": 0,
+  "integrity_violations": 0,
+  "integrity_checked_steps": 60000,
+  "sampled_elements": 30720000,
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "checkpoints": 57,
+  "checkpoints_verified": 57,
+  "final_loss": [
+   1.267,
+   1.539,
+   1.4417
+  ]
+ },
+ "gpt_preln": {
+  "runs": 3,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "monitored_steps": 57000,
+  "alarms": 1,
+  "alarms_per_1k": 0.017543859649122806,
+  "alarms_per_1k_ci95": [
+   0.0004441720698998224,
+   0.09774812966559471
+  ],
+  "windows": 57,
+  "windows_with_incident": 1,
+  "window_rate": 0.017543859649122806,
+  "window_rate_ci95": [
+   0.00044407344008939235,
+   0.09391684189191082
+  ],
+  "incidents": 1,
+  "by_class": {
+   "benign_fluctuation": 1
+  },
+  "would_halt": 0,
+  "integrity_violations": 0,
+  "integrity_checked_steps": 60000,
+  "sampled_elements": 30720000,
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "checkpoints": 57,
+  "checkpoints_verified": 57,
+  "final_loss": [
+   1.1884,
+   1.4152,
+   1.3397
+  ]
+ },
+ "lstm": {
+  "runs": 3,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "monitored_steps": 57000,
+  "alarms": 0,
+  "alarms_per_1k": 0.0,
+  "alarms_per_1k_ci95": [
+   0.0,
+   0.06471718340550764
+  ],
+  "windows": 57,
+  "windows_with_incident": 0,
+  "window_rate": 0.0,
+  "window_rate_ci95": [
+   0.0,
+   0.06266748091448493
+  ],
+  "incidents": 0,
+  "by_class": {},
+  "would_halt": 0,
+  "integrity_violations": 0,
+  "integrity_checked_steps": 60000,
+  "sampled_elements": 30720000,
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "checkpoints": 57,
+  "checkpoints_verified": 57,
+  "final_loss": [
+   1.1976,
+   1.4582,
+   1.3403
+  ]
+ },
+ "mlp": {
+  "runs": 3,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "monitored_steps": 57000,
+  "alarms": 0,
+  "alarms_per_1k": 0.0,
+  "alarms_per_1k_ci95": [
+   0.0,
+   0.06471718340550764
+  ],
+  "windows": 57,
+  "windows_with_incident": 0,
+  "window_rate": 0.0,
+  "window_rate_ci95": [
+   0.0,
+   0.06266748091448493
+  ],
+  "incidents": 0,
+  "by_class": {},
+  "would_halt": 0,
+  "integrity_violations": 0,
+  "integrity_checked_steps": 60000,
+  "sampled_elements": 19260000,
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "checkpoints": 57,
+  "checkpoints_verified": 57,
+  "final_loss": [
+   0.0103,
+   0.0111,
+   0.0108
+  ]
+ },
+ "ALL": {
+  "runs": 18,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "monitored_steps": 342000,
+  "alarms": 2,
+  "alarms_per_1k": 0.0058479532163742695,
+  "alarms_per_1k_ci95": [
+   0.0007082142647484357,
+   0.021124817741882927
+  ],
+  "windows": 342,
+  "windows_with_incident": 2,
+  "window_rate": 0.005847953216374269,
+  "window_rate_ci95": [
+   0.0007090005435103464,
+   0.02096407134792048
+  ],
+  "incidents": 2,
+  "by_class": {
+   "benign_fluctuation": 2
+  },
+  "would_halt": 0,
+  "integrity_violations": 0,
+  "integrity_checked_steps": 360000,
+  "sampled_elements": 167717142,
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "checkpoints": 342,
+  "checkpoints_verified": 342,
+  "final_loss": [
+   1.8562,
+   1.364,
+   1.6362,
+   1.1969,
+   1.4716,
+   1.379,
+   1.267,
+   1.539,
+   1.4417,
+   1.1884,
+   1.4152,
+   1.3397,
+   1.1976,
+   1.4582,
+   1.3403,
+   0.0103,
+   0.0111,
+   0.0108
+  ]
+ }
+}

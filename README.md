@@ -22,12 +22,24 @@ until you switch it to enforce.
 | # | Item | Status |
 |---|---|---|
 | 1 | Checkpoint completeness | **Done.** Full-state checkpoints (model, optimizer, scheduler, AMP scaler, every rank's RNG, data position) with per-component SHA-256 digests; file hash + pre-flight before loading; a restore that leaves a saved component out is flagged; the losses after a restore are compared with the original run's. A run that crashes and is restored in a new process ends **bitwise identical** to an uninterrupted run (weights and optimizer state, CPU and CUDA), and leaving out any one component is caught. |
-| 2 | Adam integrity checks | **Done; 58 configurations on CPU and CUDA (11,600 clean steps): 0 false violations.** Expected values come from state recorded after the last verified step, never from the state under test. Detection probability of the sampled check measured against theory. Limits below (non-Adam update rules, bf16 weights, sampling). |
-| 3 | False-positive rate | **Measured, not a guarantee.** 18 clean 20,000-step runs, 6 architectures, CPU and CUDA (342,000 monitored steps): 1 detector alarm (0.003 per 1000 steps, 95% CI up to 0.016), closed as benign without a halt; 0 would-be rollbacks; 0 integrity violations in 360,000 checked steps. On held-out OLMo pretraining the same detector ran *above* target (4.7% of windows). The 0.05 / 1000 steps figure stays a *design target*. |
-| 4 | Distributed GPU testing | **Partly done.** Dead rank, hung rank, corrupted rank and silent gradient divergence pass with real processes (gloo, CPU and one GPU) and under DeepSpeed. **Not yet run on a multi-GPU node with NCCL**; `examples/multigpu_faults.py` is ready for it. |
+| 2 | Adam integrity checks | **Done; 58 configurations on CPU and CUDA with torch 2.6 (11,600 clean steps): 0 false violations.** With torch 2.11, 25 of 32 CUDA configurations are clean and the 7 fused-Adam ones with float32 state raise false violations: a known issue of this release, see [Limitations](#limitations-read-before-relying-on-it). Expected values come from state recorded after the last verified step, never from the state under test. Detection probability of the sampled check measured against theory. Limits below (non-Adam update rules, bf16 weights, sampling). |
+| 3 | False-positive rate | **Measured, not a guarantee.** 18 clean 20,000-step runs, 6 architectures, CPU and CUDA (342,000 monitored steps), from a fresh clone: 2 detector alarms (0.006 per 1000 steps, 95% CI 0.001 to 0.021), both closed as benign without a halt; 0 would-be rollbacks; 0 integrity violations in 360,000 checked steps. On held-out OLMo pretraining the same detector ran *above* target (4.7% of windows). The 0.05 / 1000 steps figure stays a *design target*. |
+| 4 | Distributed GPU testing | **Done on one 2-GPU node.** Dead rank, hung rank, corrupted rank, silent gradient divergence and a full recovery (restart from a checkpoint, train on, identical weights on both ranks) pass over **NCCL on 2 × RTX PRO 4000 Blackwell**, started both by `torch.multiprocessing.spawn` and by `torchrun`, and over gloo on Linux and Windows. DeepSpeed ZeRO 0/1/2 passes on 2 GPUs over NCCL and on CPU. Not tested: more than one node, NVLink, more than 2 ranks over NCCL. |
 | 5 | Recovery safety | **Done.** Shadow mode by default; `watch` never halts; enforce mode re-hashes the target before loading, rejects changed checkpoints, escalates to `stop` after 2 recoveries in 2000 steps, and checks the restored run against the original. |
 
 Details and evidence for each are in [Results](#results).
+
+### Release status
+
+| Priority | Work | Status |
+|---|---|---|
+| P0 | Freeze and tag exact tested source | **Done.** Tag `v0.1.0` = the source every published result was computed with. Every result file records commit, git trees, a source hash, environment and command line; `scripts/check_provenance.py` verifies them. |
+| P0 | Publish complete false-alarm methodology | **Done.** [`docs/false_alarms.md`](docs/false_alarms.md): runs, data (enwik8, hash-checked), configuration fixed before the runs, counting rules, statistics, calibration overlap, raw data (audit logs, per-step loss and gradient norm), limitations. |
+| P0 | Document sampling guarantees and blind spots | **Done.** [`docs/sampling.md`](docs/sampling.md): what each check covers, the deterministic and probabilistic guarantees with formulas, 10 blind spots, a catch matrix, measured detection against the formulas. |
+| P1 | Validate two-GPU NCCL recovery | **Done** (above, item 4). NCCL exposed a liveness bug, fixed before the freeze: an asynchronous collective returns at once and the rank blocks later, so a waiting rank looked idle. |
+| P1 | Independent fresh-clone reproduction | **Done, on two machines** (Windows + T1000; Linux + 2 × Blackwell), from `git clone`. It found two real problems: a test reference file hidden by `.gitignore`, and false integrity violations with PyTorch ≥ 2.10's fused Adam (a known issue of this release: see [Limitations](#limitations-read-before-relying-on-it)). [`docs/reproducing.md`](docs/reproducing.md), [`results/`](results/README.md). |
+| P1 | Publish performance methodology and raw measurements | **Done.** [`docs/performance.md`](docs/performance.md): procedure, statistics, every timed step, two GPUs. Every-step checking costs +17 to +27% on a T1000 but **+32 to +131% on a Blackwell GPU**; every 10 steps costs at most 3%. |
+| P2 | Add a simple dashboard | Not in this release: a source change, made after the tag so that the tagged source stays the tested one. |
 
 ## Quick start (PyTorch)
 
@@ -194,10 +206,16 @@ rollback checks, rank reports, the decision timeline and the method.
 
 ## Results
 
-All numbers below were produced by the code in this repository, on a Windows workstation with one
-NVIDIA T1000 (8 GB) and WSL2 for DeepSpeed.
+Every number below comes from a file in [`results/v0.1.0/`](results/README.md), produced from a
+fresh `git clone` of the tagged source on two machines:
+- **Windows:** a workstation with one NVIDIA T1000 (8 GB, Turing), torch 2.6;
+- **Linux:** a rented instance with two NVIDIA RTX PRO 4000 Blackwell (24 GB, PCIe), torch 2.11,
+  NCCL 2.28.9, DeepSpeed 0.20.2.
 
-**Tests** (`pytest`, 66 passed, about 1.5-2.5 minutes on CPU): bit-exact equivalence with the batch detector, every policy branch, Adam-family optimizers with no false violations, corruption inside, between and during AMP-skipped steps, round-robin sampling covering every tensor once per cycle, a scheduler changing the learning rate after the step, ZeRO-style per-group stepping, a DeepSpeed-style engine restore with every component's digest matched, sharded checkpoints saved by one rank, tamper detection, replay across rollbacks and new processes, full-state rollbacks (exact, mismatch, tampered, new process, GPU-mapped, a missing component flagged incomplete), the extended rollback check (followed past the first 20 losses when bit-exact, stopped when only close, concluded when interrupted by another restore), shadow mode, the recovery budget, two-process DDP and three-process rank failures (dead, hung, briefly slow) over gloo.
+[`docs/reproducing.md`](docs/reproducing.md) has the commands, and `scripts/check_provenance.py`
+checks that each file came from this code.
+
+**Tests** (`pytest`, 69 passed and 1 skipped on both machines, 1.2 to 3.3 minutes; the skipped test needs a spikewatch checkout next to this one): bit-exact equivalence with the batch detector, every policy branch, Adam-family optimizers with no false violations, corruption inside, between and during AMP-skipped steps, round-robin sampling covering every tensor once per cycle, a scheduler changing the learning rate after the step, ZeRO-style per-group stepping, a DeepSpeed-style engine restore with every component's digest matched, sharded checkpoints saved by one rank, tamper detection, replay across rollbacks and new processes, full-state rollbacks (exact, mismatch, tampered, new process, GPU-mapped, a missing component flagged incomplete), the extended rollback check (followed past the first 20 losses when bit-exact, stopped when only close, concluded when interrupted by another restore), shadow mode, the recovery budget, two-process DDP and three-process rank failures (dead, hung, briefly slow) over gloo.
 
 ### 1. Checkpoint completeness
 
@@ -206,30 +224,36 @@ NVIDIA T1000 (8 GB) and WSL2 for DeepSpeed.
 | `tests/test_safety.py`, CPU, dropout + StepLR + data generator | model, optimizer, scheduler, RNG, data position: all digests match | **exact** (120/120 losses bit for bit), also in a new process and after `map_location="cuda"` |
 | same, data position deliberately not restored | | **mismatch**, naming the data position as a likely cause |
 | same, newest checkpoint silently overwritten on disk | pre-flight rejects it (sha256 changed), plan re-targets the previous one | |
-| `examples/multigpu_faults.py`, 2 processes, gloo, one GPU | model, optimizer, RNG, data on both ranks: match | **exact** on both ranks |
-| `examples/deepspeed_check.py`, DeepSpeed 0.20.1, ZeRO 0 / 1 / 2, 2 ranks, reloaded in a fresh guard | model, optimizer partition, RNG, data position: digests match on both ranks, nothing incomplete; 1 / 3 / 3 checkpoint files hashed | **exact** over all 100 steps after the restore, every stage, both ranks |
-| `examples/demo_gpt.py`, GPU, two real recoveries | model, optimizer, RNG, data: match; pre-flight sha256 ok | **close**: 2.4e-7 and 2.5e-7 relative (non-deterministic GPU kernels) |
+| `examples/multigpu_faults.py`, 2 ranks: NCCL on 2 Blackwell GPUs; gloo on Linux and on Windows (one T1000) | model, optimizer, RNG, data on both ranks: match | **exact** on both ranks, every backend |
+| `examples/deepspeed_check.py`, DeepSpeed 0.20.2, ZeRO 0 / 1 / 2, 2 ranks (2 GPUs over NCCL, and CPU over gloo), reloaded in a fresh guard | model, optimizer partition, RNG, data position: digests match on both ranks, nothing incomplete; 1 / 3 / 3 checkpoint files hashed | **exact** over all 100 steps after the restore, every stage, both ranks |
+| `examples/demo_gpt.py`, GPU, two real recoveries | model, optimizer, RNG, data: match; pre-flight sha256 ok | **close**: 1.2e-7 and 2.1e-7 relative (non-deterministic GPU kernels) |
 
 **Continuity across a crash** (`examples/continuity_check.py`): an MLP with dropout, a torch
 `DataLoader` shuffling every epoch from a seeded sampler, a warmup + cosine schedule, a
 `GradScaler` whose scale changes every 50 steps (fp16 on CUDA, bf16 autocast on CPU), gradient
 accumulation 2 and deterministic algorithms; 600 steps. A second process saves a full-state
 checkpoint at step 300 (mid-epoch) and dies at step 420 without shutting down; a third process
-restores it through RunGuard and trains to 600. Compared with one uninterrupted run:
+restores it through RunGuard and trains to 600. Compared with one uninterrupted run, on the
+Windows CPU, the T1000 and a Blackwell GPU (`continuity_*/summary.json` in `results/v0.1.0/`):
 
-| Resume | CPU: final state / first differing loss / RunGuard | CUDA: final state / first differing loss / RunGuard |
-|---|---|---|
-| full restore | **bitwise equal** / none / exact (100 losses) | **bitwise equal** / none / exact (104 losses) |
-| data repositioned after the RNG restore | differs / 301 / mismatch | equal / none / exact (dropout uses the CUDA generator) |
-| RNG not restored | differs / 301 / mismatch, `incomplete: rng` | differs / 301 / mismatch, `incomplete: rng` |
-| data position not restored | differs / 301 / mismatch | differs / 301 / mismatch |
-| scheduler not restored | differs / 303 / mismatch, `incomplete: scheduler` | differs / 303 / mismatch, `incomplete: scheduler` |
-| gradient scaler not restored | equal / none / exact, `incomplete: scaler` | differs / 353 / mismatch (after 52 bit-exact steps), `incomplete: scaler` |
+| Resume | CPU (Windows): final state / first differing loss / RunGuard | CUDA, T1000: final state / first differing loss / RunGuard | CUDA, Blackwell: final state / first differing loss / RunGuard |
+|---|---|---|---|
+| full restore | **bitwise equal** / none / exact (100 losses) | **bitwise equal** / none / exact (104 losses) | **bitwise equal** / none / exact (86 losses) |
+| data repositioned after the RNG restore | differs / 301 / mismatch | **bitwise equal** / none / exact (104 losses) | **bitwise equal** / none / exact (86 losses) |
+| RNG not saved | differs / 301 / mismatch, `incomplete: rng` | differs / 301 / mismatch, `incomplete: rng` | differs / 301 / mismatch, `incomplete: rng` |
+| data position not restored | differs / 301 / mismatch | differs / 301 / mismatch | differs / 301 / mismatch |
+| scheduler not restored | differs / 303 / mismatch, `incomplete: scheduler` | differs / 303 / mismatch, `incomplete: scheduler` | differs / 303 / mismatch, `incomplete: scheduler` |
+| gradient scaler not restored | **bitwise equal** / none / exact (100 losses), `incomplete: scaler` | differs / 353 / mismatch (53 losses), `incomplete: scaler` | differs / 352 / mismatch (52 losses), `incomplete: scaler` |
 
 Every omission that changes the run is caught, and every omitted component is named at restore
-time. Two bugs this check found are fixed: the data had to be repositioned before the RNG
+time. Two omissions are harmless on one device only: on CUDA, dropout draws from the CUDA
+generator, which the data loader does not touch, so the RNG order does not matter; on CPU, bf16
+autocast uses no gradient scaler. The rollback check compares the first 20 logged losses after
+the restore with the original run's; when those are bit-exact it goes on for up to 200 more.
+
+Two bugs this check found are fixed: the data had to be repositioned before the RNG
 restore (now `restore(reposition=...)`), and a 20-step rollback check missed the scaler (the run
-diverged at step 353), hence the extended window for bit-exact restores.
+diverged at step 352 or 353), hence the extended window for bit-exact restores.
 
 A restore onto a different world size restores model and optimizer but not the per-rank RNG and
 data positions, and says so. What RunGuard cannot capture for you: a `DataLoader`'s position
@@ -243,7 +267,9 @@ false positive), then one run per injected fault, which counts as detected if a 
 raised at the faulty step itself. Faults on a 512x512 weight: one exponent bit of a momentum
 element; one second-moment element x1000; an exponent bit, a high mantissa bit and the lowest
 mantissa bit of a weight (between steps); the step writing the momentum x(1+1e-3) and x(1+1e-6),
-the weights x(1+1e-4), or using twice the learning rate (inside the step).
+the weights x(1+1e-4), or using twice the learning rate (inside the step). The table is the
+Windows machine (torch 2.6): 26 configurations on CPU and 32 on the T1000
+(`results/v0.1.0/windows-t1000/integrity_{cpu,cuda}.json`).
 
 | optimizer | precision | configurations | clean violations / checked steps | `m_expbit_between` | `v_x1000_between` | `p_expbit_between` | `p_mantissa_between` | `p_lsb_between` | `m_scale_inside_1e-3` | `m_scale_inside_1e-6` | `p_scale_inside_1e-4` | `lr_x2_inside` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -267,8 +293,16 @@ steps, and a skipped step must leave the state unchanged. The `p_scale_inside_1e
 tensor, one step) is caught here because that tensor was among the 8 recomputed at that step; how
 often that happens in general is measured in the next table.
 
+**The same 32 CUDA configurations on the Linux machine** (torch 2.11, Blackwell;
+`results/v0.1.0/linux-2x-blackwell/integrity_cuda.json`): 25 give the same detection matrix,
+fault by fault, and 0 false violations. The 7 that use fused Adam or AdamW with float32 optimizer
+state (fp32, AMP bf16, AMP fp16) raise 187 to 909 false violations in 200 clean steps. Their
+fault runs say nothing, because a false violation comes before the fault. The cause is a change
+in PyTorch's fused kernel, described under [Limitations](#limitations-read-before-relying-on-it);
+the two fused configurations with bf16 weights stayed clean.
+
 **Sampling: how often is a fault inside one step caught?** (`examples/sampling_detection.py`,
-CPU, AdamW, every step checked.) A fault between steps is caught by exact checks whatever its
+CPU, AdamW, every step checked; `results/v0.1.0/windows-t1000/sampling.json`.) A fault between steps is caught by exact checks whatever its
 size. A fault *inside* a step that leaves the moments consistent (the step writes slightly wrong
 weights) is visible only to the update recomputation: 8 tensors per step in a shuffled
 round-robin, 64 random elements in each. For a one-step fault on a fraction f of one of N tensors,
@@ -325,25 +359,30 @@ violation and unverified checkpoint is a false positive. `examples/fa_summary.py
 
 | arch | runs (device) | monitored steps | alarms | per 1k steps (95% CI) | windows with incident (95% CI) | would-halt | integrity violations / checked steps | checkpoints verified |
 |---|---|---|---|---|---|---|---|---|
-| convnet | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (8.5M elements recomputed) | 57/57 |
-| gpt_adam999 | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (10.2M elements recomputed) | 57/57 |
-| gpt_postln | 3 (cpu, cuda) | 57,000 | 1 | 0.018 (0.000-0.098) | 1/57 (0.000-0.094) | 0 | 0 / 60,000 (10.2M elements recomputed) | 57/57 |
-| gpt_preln | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (10.2M elements recomputed) | 57/57 |
-| lstm | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (10.2M elements recomputed) | 57/57 |
-| mlp | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (6.4M elements recomputed) | 57/57 |
-| ALL | 18 (cpu, cuda) | 342,000 | 1 | 0.003 (0.000-0.016) | 1/342 (0.000-0.016) | 0 | 0 / 360,000 (55.9M elements recomputed) | 342/342 |
+| convnet | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (25.6M elements recomputed) | 57/57 |
+| gpt_adam999 | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (30.7M elements recomputed) | 57/57 |
+| gpt_postln | 3 (cpu, cuda) | 57,000 | 1 | 0.018 (0.000-0.098) | 1/57 (0.000-0.094) | 0 | 0 / 60,000 (30.7M elements recomputed) | 57/57 |
+| gpt_preln | 3 (cpu, cuda) | 57,000 | 1 | 0.018 (0.000-0.098) | 1/57 (0.000-0.094) | 0 | 0 / 60,000 (30.7M elements recomputed) | 57/57 |
+| lstm | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (30.7M elements recomputed) | 57/57 |
+| mlp | 3 (cpu, cuda) | 57,000 | 0 | 0.000 (0.000-0.065) | 0/57 (0.000-0.063) | 0 | 0 / 60,000 (19.3M elements recomputed) | 57/57 |
+| ALL | 18 (cpu, cuda) | 342,000 | 2 | 0.006 (0.001-0.021) | 2/342 (0.001-0.021) | 0 | 0 / 360,000 (167.7M elements recomputed) | 342/342 |
 
-The 12 CPU runs (seeds 0 and 1) used a snapshot of the code from before the sampled update
-recomputation existed (integrity: sum invariants and between-step checks); the 6 CUDA runs (seed
-2) used the final code, recomputing 55.9M elements over 120,000 steps without a single violation.
-The one alarm (Post-LN GPT, CUDA, step 18,201) put the run on `watch`; no loss excursion followed
-and the incident closed as `benign_fluctuation` 100 steps later. No run produced a would-be
-rollback, restart or stop, and every registered checkpoint was verified.
+Raw data, per run: the audit log, every step's loss and gradient norm, and the counts
+(`results/v0.1.0/windows-t1000/fa/`); method in [`docs/false_alarms.md`](docs/false_alarms.md).
+There were two alarms, both detector alarms with no loss excursion behind them:
+- Post-LN GPT, CPU, step 16,521;
+- Pre-LN GPT, CUDA, step 1,011.
+
+Each put the run on `watch` for 100 steps, with the loss peaking 11% and 7% above its baseline,
+and closed as `benign_fluctuation`. No run produced a would-be rollback, restart or stop. 167.7M
+recomputed optimizer elements raised no integrity violation, and every registered checkpoint was
+verified. Three of the CPU runs, re-run, are bitwise identical to the published ones, alarm
+included (`results/v0.1.0/windows-t1000/fa_rerun/`).
 
 What this does and does not establish:
 
 - It is consistent with the 0.05 / 1000-step target (the upper 95% bound on the window rate is
-  1.6%), across architectures the `small_run()` calibration was not fitted on (LSTM, ConvNet,
+  2.1%), across architectures the `small_run()` calibration was not fitted on (LSTM, ConvNet,
   MLP).
 - It does not validate the target in general. These are small models on stationary data; real
   pretraining has data-dependent loss spikes, and on spikewatch's pre-registered held-out OLMo
@@ -355,29 +394,47 @@ What this does and does not establish:
 
 ### 4. Distributed: rank failures and communication disruptions
 
-`examples/multigpu_faults.py` (byte-level GPT under DDP, 300 steps, enforce mode, replica check
-every 50 steps, heartbeat 1 s, stall timeout 15 s), run locally as 2 processes over gloo on one
-GPU, and `tests/test_rank_failures.py` (3 processes, gloo, CPU):
+`examples/multigpu_faults.py`: a byte-level GPT under DDP, 2 ranks, 300 steps, enforce mode,
+replica check every 50 steps, heartbeat 1 s, stall timeout 15 s. Run from fresh clones on:
+- Linux, 2 × RTX PRO 4000 Blackwell over **NCCL** 2.28.9, launched two ways (results in
+  `results/v0.1.0/linux-2x-blackwell/`):
+  - with `torch.multiprocessing.spawn`;
+  - with one `torchrun --standalone --nproc_per_node=2` job per scenario;
+- the same machine over gloo;
+- Windows, 2 processes over gloo sharing one T1000 (`results/v0.1.0/windows-t1000/distributed/`).
 
-| Scenario | Expected | Result |
-|---|---|---|
-| clean | no violation; identical decisions on every rank; checkpoint restored with every digest matching; rollback check exact or close | **pass**: rollback check exact on both ranks |
-| bit flip in rank 1's Adam momentum after step 150 | restart at 151 naming rank 1, on every rank | **pass** |
-| gradient on rank 1 perturbed by 1e-3 after the all-reduce | replica check at 150 names rank 1 | **pass** |
-| rank 1 exits at step 100 | every survivor reports it unresponsive | **pass** (also with 3 ranks: both survivors name rank 2) |
-| rank 1 hangs 45 s outside any collective | every survivor reports it alive, not in the collective, with its file and line | **pass**, then `stall_cleared` when it resumes |
-| a rank 0.5 s late (3 ranks) | nothing reported | **pass** |
+`tests/test_rank_failures.py` adds 3 processes over gloo on the CPU.
 
-The same corruption under DeepSpeed (momentum x50 on rank 1's partition) gives restart at step 151
-naming rank 1 on both ranks for ZeRO 0, 1 and 2.
+| Scenario | Expected | NCCL, spawn | NCCL, torchrun | gloo, Linux | gloo, Windows |
+|---|---|---|---|---|---|
+| clean | no violation; identical decisions on every rank; checkpoint restored with every digest matching | pass (rollback check exact on both ranks) | pass | pass | pass (rollback check exact on both ranks) |
+| bit flip in rank 1's Adam momentum after step 150 | restart at 151 naming rank 1, on every rank | pass | pass | pass | pass |
+| rank 1's gradient perturbed by 1e-3 after the all-reduce | replica check at 150 names rank 1 | pass | pass | pass | pass |
+| recover: the bit flip, then act on it | restart naming rank 1; plan targets the verified checkpoint of step 100; restore complete on both ranks; rollback check exact or close; training continues to step 300 with identical weights on both ranks | pass (exact, identical weights) | pass | pass | pass (exact, identical weights) |
+| rank 1 exits at step 100 | every survivor reports it unresponsive | pass | pass | pass | pass |
+| rank 1 hangs 45 s outside any collective | every survivor reports it alive, not in the collective, with its file and line | pass | pass | pass | pass |
+| a rank 0.5 s late (3 ranks, gloo, CPU test) | nothing reported | | | pass | |
 
-**Not yet done:** a multi-GPU node with NCCL. NCCL changes how failures surface (its watchdog and
-async error handling abort the process group; a hung kernel looks different from a hung Python
-thread), so the gloo results do not transfer automatically. On such a node:
+The same momentum corruption under DeepSpeed (×50 on rank 1's partition) gives restart at step
+151 naming rank 1 on both ranks. This holds for ZeRO 0, 1 and 2, on 2 GPUs over NCCL and on CPU
+(DeepSpeed 0.20.2).
 
-```
-torchrun --nproc_per_node=8 examples/multigpu_faults.py --backend nccl --scenario <clean|bitflip|gradient|dead|hung> --out runs/mg
-```
+**What NCCL changed.** The first NCCL run passed every scenario except `hung`, which it reported
+as *"every rank is alive and none is in a communication call: the whole job is stalled"*.
+NCCL collectives are asynchronous. Rank 0's `all_reduce` returned at once, and the rank blocked
+later, in the next synchronisation with the GPU, so the liveness check saw it outside any
+collective. Two changes fixed this before the freeze:
+- liveness also counts unfinished work on the rank's CUDA stream (a non-blocking `query()`) as
+  waiting;
+- a rank that is the only one not waiting is named as the suspect.
+
+With them, `hung` passes over NCCL under both launchers, and over gloo.
+
+**Not covered.**
+- More than one node, or more than 2 ranks over NCCL.
+- NVLink: the two GPUs talk over PCIe.
+- NCCL's own watchdog timeouts, which abort the process group after its timeout (10 minutes by
+  default). RunGuard reports the stall well before that, and does not stop the job.
 
 ### 5. Recovery safety
 
@@ -389,44 +446,63 @@ checkpoint is rejected before loading.
 
 ### GPU demo
 
-`examples/demo_gpt.py`: a 0.87M-parameter byte-level GPT, 4000 steps on the T1000, enforce mode,
-full-state checkpoints every 250 steps (report: `runs/demo/runguard.report.md`):
+`examples/demo_gpt.py`: a 0.87M-parameter byte-level GPT on enwik8, 4000 steps on the T1000,
+enforce mode, full-state checkpoints every 250 steps (`results/v0.1.0/windows-t1000/demo/`, with
+its audit log and report):
 
 | Injected failure | RunGuard | Recovery |
 |---|---|---|
-| step 1500: 20 batches of shuffled bytes | recoverable spike; back in band within 20 steps | continued |
-| step 2200: learning rate set 30x too high | divergence at step 2501: the loss stayed out of its band (peak 7.04, baseline 1.38) for the 300-step patience | pre-flight ok, restored verified complete checkpoint 2000, every component matched; rollback check close (2.4e-7) |
-| step 3000: one exponent bit flips in Adam momentum | corruption at step 3000: `exp_avg` of `blocks.1.qkv.weight` changed between steps, 1.4e45x the float tolerance | restart from checkpoint 2750, every component matched; rollback check close (2.5e-7) |
+| step 1500: 20 batches of shuffled bytes | recoverable spike (peak 5.48, baseline 1.92); back in its band by step 1595 | continued |
+| step 2200: learning rate set 30x too high | divergence at step 2501: the loss stayed out of its band (peak 5.37, baseline 1.81) for the 300-step patience | pre-flight ok, restored verified complete checkpoint 2000, every component matched; rollback check close (1.2e-7) |
+| step 3000: one exponent bit flips in Adam momentum | corruption at step 3000: `exp_avg` of `blocks.1.qkv.weight` changed between steps, 9.9e45x the float tolerance | restart from checkpoint 2750, every component matched; rollback check close (2.1e-7) |
 
-4751 steps were run (751 repeated after the restores) in 136 s. All 17 checkpoints were verified,
-complete and hashed. `runguard verify` confirms the 123-record chain and `runguard replay`
-reproduces all 9 decisions. The divergence was called by the patience rule rather than the 4x
-severity rule, because the loss plateaued about 2x above baseline: see Limitations.
+4751 steps were run (751 repeated after the restores) in 365 s, sharing the GPU with other
+stages. All 17 checkpoints were verified, complete and hashed. `runguard verify` confirms the
+123-record chain and `runguard replay` reproduces all 9 decisions. The divergence was called by
+the patience rule rather than the 4x severity rule, because the loss plateaued at about 1.8x
+baseline (median 3.25 over steps 2300-2500): see Limitations.
 
 ### Overhead
 
-`examples/overhead.py`, NVIDIA T1000 (8 GB), otherwise idle machine, median step time over
-interleaved blocks of every condition (byte-level GPT, batch 16 x 128 tokens):
+`examples/overhead.py`: median step time over 8 interleaved blocks of every condition, with
+95% block-bootstrap intervals. Byte-level GPT, batch 16 × 128 tokens, fp32 AdamW. Full method,
+every timed step and the caveats are in [`docs/performance.md`](docs/performance.md).
 
-| Model | step without RunGuard | integrity every 10 steps | every step, no update recomputation | every step (default) |
-|---|---|---|---|---|
-| 4.9M parameters (d=256, L=6) | 48.9 ms | +1% | +20% | +24% |
-| 25.5M parameters (d=512, L=8) | 224.5 ms | +0% | +16% | +17% |
+| GPU | model | step without RunGuard | integrity every 10 steps | every step, no recomputation | every step (default) |
+|---|---|---|---|---|---|
+| T1000 (Turing, 8 GB) | 4.9M (d=256, L=6) | 50.9 ms | +1.3% | +21.3% | +26.6% |
+| T1000 | 25.5M (d=512, L=8) | 225.2 ms | +2.7% | +16.5% | +17.0% |
+| RTX PRO 4000 Blackwell | 4.9M | 6.5 ms | +0.4% | +82.8% | **+130.8%** |
+| RTX PRO 4000 Blackwell | 25.5M | 26.8 ms | +0.6% | +24.6% | **+32.1%** |
 
-The checks read the parameters, gradients and Adam state about 2.5 times per checked step
-(memory-bound, fused float64 norms, one host sync); the sampled recomputation adds a roughly
-constant 1.5-2 ms per checked step, so its share falls as models grow. Under ZeRO each rank checks
-only its 1/N of the state. `integrity_every = 10` costs about 1% here; the price is coverage: only
-every tenth step and the gap just before it are verified (the state is recorded one step before
-each checked step), so a one-off corruption at any other time is folded into later legitimate
-updates and missed by the invariants (it may still show as a loss or gradient anomaly), and the
-round-robin bound for a persistent fault grows to `integrity_every * (2 ceil(N / 8) - 1)` steps.
-A persistent fault is still caught; a transient one is caught about 1 / `integrity_every` as
-often.
-These are a small GPU's numbers; measure on your hardware with `examples/overhead.py`.
+**On a fast GPU, checking every step is expensive.** RunGuard launches a few small kernels per
+optimizer tensor and synchronises with the host once per checked step. On the Blackwell GPU that
+costs a fixed 8.6 ms per step on both models: it more than doubles a 6.5 ms step.
+- **Every step.** Use it where the run is slow per step, or the cost is accepted.
+- **`integrity_every = 10`.** It costs at most 3% on both GPUs. The price is coverage: only every
+  tenth step, and the gap just before it, is verified. The state is recorded one step before
+  each checked step. A one-off corruption at any other time is folded into later legitimate
+  updates and missed by the invariants, though it may still show as a loss or gradient anomaly.
+  The round-robin bound for a persistent fault grows to `integrity_every * (2 ceil(N / 8) - 1)`
+  steps. A persistent fault is still caught; a transient one is caught about
+  1 / `integrity_every` as often.
+- **Model size.** The cost depends on the number of tensors and elements, not on compute per
+  step. A large model with long steps pays a smaller fraction, but that was not measured.
+- **ZeRO.** Each rank checks only its 1/N of the state.
+
+Measure on your own hardware with `examples/overhead.py`.
 
 ## Limitations (read before relying on it)
 
+- **Known issue in v0.1.0: fused Adam on PyTorch ≥ 2.10.** PyTorch's fused Adam / AdamW kernel
+  now computes with float32 betas. `1 − float32(0.999)` differs from `1 − 0.999` by 1.3e-5
+  relative, above the in-step tolerance. The in-step checks therefore flag correct steps: 187–909
+  false violations in 200 steps on torch 2.11, in every fused configuration with float32 state.
+  Found by the fresh-clone reproduction; see `results/README.md`. With v0.1.0 on recent
+  PyTorch, use `fused=False` (the default), or stay in shadow mode.
+- **Every-step checking is expensive on fast GPUs.** +32% to +131% per step on an RTX PRO 4000
+  Blackwell, against +17% to +27% on a T1000; every 10 steps costs at most 3%
+  (`docs/performance.md`).
 - **The false-alarm rate is a target, not a guarantee.** It holds when the calibration matches the
   run. On spikewatch's pre-registered held-out OLMo evaluation the same detector reached 4.7%
   pooled window false alarms (5.6% on the worst series) against the 5% target, and flagged only 9
@@ -457,8 +533,14 @@ These are a small GPU's numbers; measure on your hardware with `examples/overhea
   `guard.restore()`, or it is reported as corruption.
 - Replica checks require bitwise-identical replicas (true for DDP / ZeRO-1/2 on homogeneous
   hardware); they are off for ZeRO-3. FSDP and ZeRO-3 are untested.
+- NCCL was tested on one node with 2 GPUs over PCIe; multi-node runs, NVLink and more than 2
+  ranks over NCCL are untested.
 - Liveness needs a reachable c10d store; when the store's host is the one that failed, every peer
   is reported as unknown.
+- **Audit logs identify the machine.** They record checkpoint paths as given (absolute paths
+  include the home directory) and, in liveness reports, each rank's host name: that is what lets a
+  report say which node to take out of service. The log is hash-chained, so neither can be removed
+  afterwards. Pass relative checkpoint paths, and review a log before sharing it outside your team.
 - `RunGuard.state_dict()` and checkpoint payloads are pickles: only load what you saved yourself.
 - The audit log grows by roughly 200 bytes per step.
 
@@ -466,6 +548,7 @@ These are a small GPU's numbers; measure on your hardware with `examples/overhea
 
 ```
 src/runguard/
+  config.py        Config, PolicyConfig: every threshold; Config.default(), Config.small_run()
   detector.py      streaming e-detector (residual, conformal p-value, calibrator, mixture SR)
   integrity.py     Adam invariants, sampled update recomputation, fingerprints
   telemetry.py     gradient / optimizer statistics from hooks
@@ -484,6 +567,13 @@ examples/          demo_gpt.py              GPU demo: spike, divergence, bit fli
                    sampling_detection.py    measured vs predicted detection under sampling
                    false_alarms.py          long clean runs in shadow mode; fa_summary.py aggregates them
                    overhead.py              step-time overhead
-                   multigpu_faults.py       DDP rank failures (gloo now; NCCL via torchrun)
+                   multigpu_faults.py       DDP rank failures and recovery (gloo, NCCL; spawn or torchrun)
                    deepspeed_check.py       ZeRO 0 / 1 / 2 under DeepSpeed
+                   get_corpus.py            downloads enwik8 (SHA-256 checked) for the text models
+                   _provenance.py           source, environment and command recorded in every result
+scripts/           reproduce.py             every stage from a clean checkout; --summary, --compare
+                   check_provenance.py      were these results produced by this code?
+docs/              false_alarms.md, sampling.md, performance.md, reproducing.md
+results/           every published number, by release and machine (results/README.md)
+CHANGELOG.md       what each release changed
 ```
