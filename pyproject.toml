@@ -1,16 +1,36 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "runguard"
+name = "runguard-train"
 version = "0.1.1"
 description = "Detect, diagnose and recover failing PyTorch / DeepSpeed training runs, with an auditable recovery report"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Archana Suresh Patil" }]
 dependencies = ["torch>=2.1", "numpy>=1.24"]
+keywords = ["pytorch", "deepspeed", "distributed training", "fault tolerance", "anomaly detection",
+            "checkpointing", "audit log"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: System :: Monitoring",
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+]
+
+[project.urls]
+Homepage = "https://github.com/ArchanaChetan07/runguard"
+Documentation = "https://github.com/ArchanaChetan07/runguard/blob/master/docs/architecture.md"
+Changelog = "https://github.com/ArchanaChetan07/runguard/blob/master/CHANGELOG.md"
+Issues = "https://github.com/ArchanaChetan07/runguard/issues"
+"Example dashboard" = "https://archanachetan07.github.io/runguard/dashboard_demo.html"
 
 [project.optional-dependencies]
 report = ["matplotlib>=3.7"]

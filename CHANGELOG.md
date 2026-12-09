@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Packaging:** distribution name `runguard-train`; SPDX license metadata, classifiers and project
+  links; a GitHub Actions workflow publishes each GitHub release to PyPI through Trusted Publishing,
+  after `twine check` and a check that the tag matches the version.
 - **`runguard metrics`:** per incident, the decision latency, steps discarded, recovery time and
   wasted GPU-hours (optionally in dollars); crash restarts and the work they redid; every event that
   needed a person or the scheduler. Computed from the audit log alone, with stated definitions, for

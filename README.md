@@ -34,12 +34,25 @@ Details and evidence for each are in [Results](#results).
 | Priority | Work | Status |
 |---|---|---|
 | P0 | Freeze and tag exact tested source | **Done.** Tags `v0.1.0` and `v0.1.1` each hold the exact source their published results were computed with. Every result file records commit, git trees, a source hash, environment and command line; `scripts/check_provenance.py` verifies them. |
-| P0 | Publish complete false-alarm methodology | **Done.** [`docs/false_alarms.md`](docs/false_alarms.md): runs, data (enwik8, hash-checked), configuration fixed before the runs, counting rules, statistics, calibration overlap, raw data (audit logs, per-step loss and gradient norm), limitations. |
-| P0 | Document sampling guarantees and blind spots | **Done.** [`docs/sampling.md`](docs/sampling.md): what each check covers, the deterministic and probabilistic guarantees with formulas, 10 blind spots, a catch matrix, measured detection against the formulas. |
+| P0 | Publish complete false-alarm methodology | **Done.** [`docs/false_alarms.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/false_alarms.md): runs, data (enwik8, hash-checked), configuration fixed before the runs, counting rules, statistics, calibration overlap, raw data (audit logs, per-step loss and gradient norm), limitations. |
+| P0 | Document sampling guarantees and blind spots | **Done.** [`docs/sampling.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/sampling.md): what each check covers, the deterministic and probabilistic guarantees with formulas, 10 blind spots, a catch matrix, measured detection against the formulas. |
 | P1 | Validate two-GPU NCCL recovery | **Done** (above, item 4). NCCL exposed a liveness bug, fixed before the freeze: an asynchronous collective returns at once and the rank blocks later, so a waiting rank looked idle. |
-| P1 | Independent fresh-clone reproduction | **Fresh-clone reproduction done by the author, on two machines** (Windows + T1000; Linux + 2 × Blackwell), from `git clone`. **Reproduction by outside engineers: open.** [`docs/independent_reproduction.md`](docs/independent_reproduction.md) is the guide for it, tested as written on a fresh clone. It found two real problems: a test reference file hidden by `.gitignore`, and false integrity violations with PyTorch ≥ 2.10's fused Adam, fixed in `v0.1.1` and re-validated on both machines. [`docs/reproducing.md`](docs/reproducing.md), [`results/`](results/README.md). |
-| P1 | Publish performance methodology and raw measurements | **Done.** [`docs/performance.md`](docs/performance.md): procedure, statistics, every timed step, two GPUs. Every-step checking costs +17 to +27% on a T1000 but **+32 to +131% on a Blackwell GPU**; every 10 steps costs at most 3%. |
-| P2 | Add a simple dashboard | **Done, after the release tags** (a source change, so the tagged source stays the tested one). `runguard dashboard LOG -o run.html [--watch 10]` writes one self-contained HTML page built from the audit log alone: status, audit verification, loss and gradient-norm charts with incidents, restores and checkpoints, and every table. Example: [the GPU demo's dashboard](https://archanachetan07.github.io/runguard/dashboard_demo.html) (source: [`docs/dashboard_demo.html`](docs/dashboard_demo.html)). |
+| P1 | Independent fresh-clone reproduction | **Fresh-clone reproduction done by the author, on two machines** (Windows + T1000; Linux + 2 × Blackwell), from `git clone`. **Reproduction by outside engineers: open.** [`docs/independent_reproduction.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/independent_reproduction.md) is the guide for it, tested as written on a fresh clone. It found two real problems: a test reference file hidden by `.gitignore`, and false integrity violations with PyTorch ≥ 2.10's fused Adam, fixed in `v0.1.1` and re-validated on both machines. [`docs/reproducing.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/reproducing.md), [`results/`](https://github.com/ArchanaChetan07/runguard/blob/master/results/README.md). |
+| P1 | Publish performance methodology and raw measurements | **Done.** [`docs/performance.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/performance.md): procedure, statistics, every timed step, two GPUs. Every-step checking costs +17 to +27% on a T1000 but **+32 to +131% on a Blackwell GPU**; every 10 steps costs at most 3%. |
+| P2 | Add a simple dashboard | **Done, after the release tags** (a source change, so the tagged source stays the tested one). `runguard dashboard LOG -o run.html [--watch 10]` writes one self-contained HTML page built from the audit log alone: status, audit verification, loss and gradient-norm charts with incidents, restores and checkpoints, and every table. Example: [the GPU demo's dashboard](https://archanachetan07.github.io/runguard/dashboard_demo.html) (source: [`docs/dashboard_demo.html`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/dashboard_demo.html)). |
+
+## Install
+
+```
+pip install runguard-train                 # then `import runguard`, and the `runguard` command
+pip install "runguard-train[deepspeed]"    # with DeepSpeed (ZeRO 0-2)
+pip install "runguard-train[report]"       # matplotlib, for the plot in `runguard report`
+```
+
+The PyPI name is `runguard-train` because `runguard` on PyPI is an unrelated project. Don't
+install both: they share the import name `runguard`. Needs Python 3.10+ and PyTorch 2.1+. To
+reproduce the published results, install from a clone at the release's tag instead
+([`docs/reproducing.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/reproducing.md)).
 
 ## Quick start (PyTorch)
 
@@ -109,7 +122,7 @@ and lists what did not come back as saved in `guard.incomplete`.
 
 ## How it decides
 
-[`docs/architecture.md`](docs/architecture.md) describes the components, the per-step data
+[`docs/architecture.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/architecture.md) describes the components, the per-step data
 flow, the incident state machine and the audit-log format in detail.
 
 **1. Detection (anomalous loss / gradients).** Per signal: a causal robust residual
@@ -225,17 +238,17 @@ attached to an incident ticket. It shows:
 
 The charts have a keyboard-driven crosshair and a table view, and follow the system light or dark
 theme. [The GPU demo's dashboard](https://archanachetan07.github.io/runguard/dashboard_demo.html) is live on GitHub Pages; its file is
-[`docs/dashboard_demo.html`](docs/dashboard_demo.html).
+[`docs/dashboard_demo.html`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/dashboard_demo.html).
 
 ## Results
 
-Every number below comes from a file in [`results/v0.1.0/`](results/README.md) (and `results/v0.1.1/`
+Every number below comes from a file in [`results/v0.1.0/`](https://github.com/ArchanaChetan07/runguard/blob/master/results/README.md) (and `results/v0.1.1/`
 for the fix), produced from a fresh `git clone` of the tagged source on two machines:
 - **Windows:** a workstation with one NVIDIA T1000 (8 GB, Turing), torch 2.6;
 - **Linux:** a rented instance with two NVIDIA RTX PRO 4000 Blackwell (24 GB, PCIe), torch 2.11,
   NCCL 2.28.9, DeepSpeed 0.20.2.
 
-[`docs/reproducing.md`](docs/reproducing.md) has the commands. At a release's tag,
+[`docs/reproducing.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/reproducing.md) has the commands. At a release's tag,
 `scripts/check_provenance.py results/<release>` checks that each of its files came from that code.
 
 **Tests** (`pytest`, 72 passed and 1 skipped on both machines at `v0.1.1`, 69 at `v0.1.0`; 1.2 to 3.3 minutes; the skipped test needs a spikewatch checkout next to this one): bit-exact equivalence with the batch detector, every policy branch, Adam-family optimizers with no false violations, corruption inside, between and during AMP-skipped steps, round-robin sampling covering every tensor once per cycle, a scheduler changing the learning rate after the step, ZeRO-style per-group stepping, a DeepSpeed-style engine restore with every component's digest matched, sharded checkpoints saved by one rank, tamper detection, replay across rollbacks and new processes, full-state rollbacks (exact, mismatch, tampered, new process, GPU-mapped, a missing component flagged incomplete), the extended rollback check (followed past the first 20 losses when bit-exact, stopped when only close, concluded when interrupted by another restore), shadow mode, the recovery budget, two-process DDP and three-process rank failures (dead, hung, briefly slow) over gloo.
@@ -392,7 +405,7 @@ violation and unverified checkpoint is a false positive. `examples/fa_summary.py
 | ALL | 18 (cpu, cuda) | 342,000 | 2 | 0.006 (0.001-0.021) | 2/342 (0.001-0.021) | 0 | 0 / 360,000 (167.7M elements recomputed) | 342/342 |
 
 Raw data, per run: the audit log, every step's loss and gradient norm, and the counts
-(`results/v0.1.0/windows-t1000/fa/`); method in [`docs/false_alarms.md`](docs/false_alarms.md).
+(`results/v0.1.0/windows-t1000/fa/`); method in [`docs/false_alarms.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/false_alarms.md).
 There were two alarms, both detector alarms with no loss excursion behind them:
 - Post-LN GPT, CPU, step 16,521;
 - Pre-LN GPT, CUDA, step 1,011.
@@ -490,7 +503,7 @@ baseline (median 3.25 over steps 2300-2500): see Limitations.
 
 `examples/overhead.py`: median step time over 8 interleaved blocks of every condition, with
 95% block-bootstrap intervals. Byte-level GPT, batch 16 × 128 tokens, fp32 AdamW. Full method,
-every timed step and the caveats are in [`docs/performance.md`](docs/performance.md).
+every timed step and the caveats are in [`docs/performance.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/performance.md).
 
 | GPU | model | step without RunGuard | integrity every 10 steps | every step, no recomputation | every step (default) |
 |---|---|---|---|---|---|
@@ -607,4 +620,4 @@ CHANGELOG.md       what each release changed
 
 ## License
 
-Apache License 2.0: see [`LICENSE`](LICENSE).
+Apache License 2.0: see [`LICENSE`](https://github.com/ArchanaChetan07/runguard/blob/master/LICENSE).
