@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunGuard</title>
+<style>
+  :root { color-scheme: light dark; --page: #f9f9f9; --text: #191919; --muted: #666666; --link: #1f6fca; }
+  @media (prefers-color-scheme: dark) { :root { --page: #141414; --text: #ececec; --muted: #a3a3a3; --link: #6aa8f0; } }
+  body { margin: 0; background: var(--page); color: var(--text);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 40rem; margin: 4rem auto; padding: 0 1.25rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
+  p { margin: 0 0 1rem; } .muted { color: var(--muted); }
+  a { color: var(--link); } ul { padding-left: 1.2rem; } li { margin: .35rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RunGuard</h1>
+  <p>Detects, diagnoses and recovers failing PyTorch and DeepSpeed training runs, and writes every
+     decision to a tamper-evident, replayable log.</p>
+  <ul>
+    <li><a href="dashboard_demo.html">Example dashboard</a>: the GPU demo run, built from its audit log
+        by <code>runguard dashboard</code>.</li>
+    <li><a href="https://github.com/ArchanaChetan07/runguard">Source, documentation and releases</a> on GitHub.</li>
+  </ul>
+  <p class="muted">Apache License 2.0.</p>
+</main>
+</body>
+</html>

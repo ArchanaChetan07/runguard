@@ -39,7 +39,7 @@ Details and evidence for each are in [Results](#results).
 | P1 | Validate two-GPU NCCL recovery | **Done** (above, item 4). NCCL exposed a liveness bug, fixed before the freeze: an asynchronous collective returns at once and the rank blocks later, so a waiting rank looked idle. |
 | P1 | Independent fresh-clone reproduction | **Fresh-clone reproduction done by the author, on two machines** (Windows + T1000; Linux + 2 × Blackwell), from `git clone`. **Reproduction by outside engineers: open.** [`docs/independent_reproduction.md`](docs/independent_reproduction.md) is the guide for it, tested as written on a fresh clone. It found two real problems: a test reference file hidden by `.gitignore`, and false integrity violations with PyTorch ≥ 2.10's fused Adam, fixed in `v0.1.1` and re-validated on both machines. [`docs/reproducing.md`](docs/reproducing.md), [`results/`](results/README.md). |
 | P1 | Publish performance methodology and raw measurements | **Done.** [`docs/performance.md`](docs/performance.md): procedure, statistics, every timed step, two GPUs. Every-step checking costs +17 to +27% on a T1000 but **+32 to +131% on a Blackwell GPU**; every 10 steps costs at most 3%. |
-| P2 | Add a simple dashboard | **Done, after the release tags** (a source change, so the tagged source stays the tested one). `runguard dashboard LOG -o run.html [--watch 10]` writes one self-contained HTML page built from the audit log alone: status, audit verification, loss and gradient-norm charts with incidents, restores and checkpoints, and every table. Example: [`docs/dashboard_demo.html`](docs/dashboard_demo.html), the GPU demo's log. |
+| P2 | Add a simple dashboard | **Done, after the release tags** (a source change, so the tagged source stays the tested one). `runguard dashboard LOG -o run.html [--watch 10]` writes one self-contained HTML page built from the audit log alone: status, audit verification, loss and gradient-norm charts with incidents, restores and checkpoints, and every table. Example: [the GPU demo's dashboard](https://archanachetan07.github.io/runguard/dashboard_demo.html) (source: [`docs/dashboard_demo.html`](docs/dashboard_demo.html)). |
 
 ## Quick start (PyTorch)
 
@@ -224,7 +224,8 @@ attached to an incident ticket. It shows:
 - incidents, restores, recovery plans and rank reports as tables.
 
 The charts have a keyboard-driven crosshair and a table view, and follow the system light or dark
-theme. [`docs/dashboard_demo.html`](docs/dashboard_demo.html) is the GPU demo's dashboard.
+theme. [The GPU demo's dashboard](https://archanachetan07.github.io/runguard/dashboard_demo.html) is live on GitHub Pages; its file is
+[`docs/dashboard_demo.html`](docs/dashboard_demo.html).
 
 ## Results
 

@@ -13,7 +13,8 @@
 - **Release preparation:** Apache-2.0 `LICENSE` file (the license `pyproject.toml` already declared); the
   spikewatch link points to its public repository.
 - **Dashboard:** `runguard dashboard LOG -o run.html [--watch N]`, a self-contained HTML page built
-  from the audit log (`docs/dashboard_demo.html`).
+  from the audit log (`docs/dashboard_demo.html`, served live by GitHub Pages at
+  https://archanachetan07.github.io/runguard/dashboard_demo.html).
 - **Gzipped logs:** every `runguard` command reads `.jsonl.gz`; default output names drop the `.gz`.
   A missing log is a usage error (exit 2) instead of a traceback.
 - **Provenance:** `examples/_provenance.py` starts `git` and `nvidia-smi` with stdin closed (on
