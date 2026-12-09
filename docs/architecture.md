@@ -87,7 +87,7 @@ sequenceDiagram
     end
     G->>M: update(StepInput), round-tripped through canonical JSON
     M-->>G: Decision
-    G->>A: telemetry batch; decision / incident when the decision changes
+    G->>A: telemetry batch, and decision and incident records when the decision changes
     G-->>L: Decision (halt only in enforce mode)
 ```
 
