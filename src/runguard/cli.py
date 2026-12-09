@@ -1,4 +1,4 @@
-"""runguard verify | replay | report | status <audit.jsonl>
+"""runguard verify | replay | report | status | dashboard <audit.jsonl | audit.jsonl.gz>
 
   verify   check the hash chain (exit 1 if broken)
   replay   re-run the decision policy on the logged inputs; exit 1 unless it
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from .audit import latest_step, read, replay, verify
 
@@ -112,6 +113,8 @@ def main(argv=None) -> int:
                    help="rewrite the page every SECONDS until the log is closed; the page reloads itself")
     p.set_defaults(fn=_dashboard)
     a = ap.parse_args(argv)
+    if not Path(a.log).is_file():
+        ap.error(f"no such audit log: {a.log}")   # exit 2, like any usage error
     return a.fn(a)
 
 

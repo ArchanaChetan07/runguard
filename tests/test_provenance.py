@@ -36,3 +36,27 @@ def test_corpus_hash_covers_exactly_the_bytes_used(tmp_path):
     assert len(data) == 1000 and info["bytes"] == 1000
     import hashlib
     assert info["sha256"] == hashlib.sha256(f.read_bytes()[:1000]).hexdigest()
+
+
+def test_git_that_cannot_start_is_recorded_not_hidden(monkeypatch):
+    """On Windows a process whose stdin handle has gone stale cannot start git (WinError 6). The run's
+    result must say so instead of silently recording no commit."""
+    def cannot_start(*a, **k):
+        raise OSError(6, "The handle is invalid")
+    monkeypatch.setattr(pv.subprocess, "run", cannot_start)
+    monkeypatch.setattr(pv, "GIT_ERRORS", [])
+    s = pv.source()
+    assert s["commit"] is None and "OSError" in s["git_error"] and "handle is invalid" in s["git_error"]
+    assert s["content_sha256"]                    # the source hash needs no subprocess
+
+
+def test_git_never_inherits_stdin(monkeypatch):
+    seen = {}
+    real = pv.subprocess.run
+
+    def spy(*a, **k):
+        seen.update(k)
+        return real(*a, **k)
+    monkeypatch.setattr(pv.subprocess, "run", spy)
+    pv._git("rev-parse", "HEAD")
+    assert seen["stdin"] is pv.subprocess.DEVNULL

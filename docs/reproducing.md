@@ -128,11 +128,18 @@ deterministic for a given machine, library build and thread count.
 
 ## Checking where a result came from
 
+Check each release's results at that release's tag:
+
 ```
-python scripts/check_provenance.py results
+git checkout v0.1.0 && python scripts/check_provenance.py results/v0.1.0
+git checkout v0.1.1 && python scripts/check_provenance.py results/v0.1.1
 ```
 
-This groups every result file by the commit and source hash it records, then
+A release's results were produced by that release's code. A later commit that changes `src/`
+(the v0.1.1 fix, or anything on `master` since) correctly reports them as **BAD**, so do not check
+all of `results/` at once.
+
+The checker groups every result file by the commit and source hash it records, then
 compares each group with your checkout:
 - **identical source**: the hash of every source file matches;
 - **same source hash**: a record without git state (see below) whose source hash is

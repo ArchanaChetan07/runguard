@@ -27,7 +27,7 @@ import math
 import time
 from pathlib import Path
 
-from .audit import latest_step, read, replay, verify
+from .audit import latest_step, read, replay, sibling, verify
 
 MAX_POINTS = 100_000   # telemetry rows embedded in the page; more are thinned (min / max per bucket kept)
 
@@ -395,7 +395,7 @@ def render(c: dict, refresh: float | None = None, generated: str | None = None) 
 
 def write_dashboard(audit_path, out_path=None, refresh: float | None = None, check_replay: bool = True) -> Path:
     audit_path = Path(audit_path)
-    out = Path(out_path) if out_path else audit_path.with_suffix(".html")
+    out = Path(out_path) if out_path else sibling(audit_path, ".html")
     page = render(collect(audit_path, check_replay=check_replay), refresh=refresh)
     tmp = out.with_name(out.name + ".tmp")
     tmp.write_text(page, encoding="utf-8")

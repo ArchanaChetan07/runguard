@@ -98,11 +98,15 @@ def main():
                 verdict = "BAD"
         elif sha == here and dirty is False:
             verdict = "OK, identical source"
-        elif dirty is False and bool(head) and all(t.get(k) and head.get(k) for k in CODE) and                 all(t[k] == head[k] or version_only(t[k], head[k]) for k in CODE):
-            diff = [k for k in head if t.get(k) != head.get(k)]
+        elif (dirty is False and bool(head) and all(t.get(k) and head.get(k) for k in CODE)
+              and all(t[k] == head[k] or version_only(t[k], head[k]) for k in CODE)):
             versioned = [k for k in CODE if t[k] != head[k]]
-            verdict = "OK, same code" + (f" apart from the version string in {', '.join(versioned)}"
-                                         if versioned else "") +                 (f" (differs only in {', '.join(diff)})" if diff else "")
+            diff = [k for k in head if t.get(k) != head.get(k) and k not in versioned]
+            verdict = "OK, same code"
+            if versioned:
+                verdict += f" apart from the version string in {', '.join(versioned)}"
+            if diff:
+                verdict += f" ({'otherwise ' if versioned else ''}differs only in {', '.join(diff)})"
         else:
             verdict = "BAD"
         if commit is not None and dirty is False and verdict.startswith("OK"):

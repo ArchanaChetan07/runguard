@@ -126,8 +126,8 @@ exact paths and the commit that produced them):
 
 - `results/v0.1.0/windows-t1000/fa/<arch>_s<seed>/runguard.jsonl.gz`: the complete hash-chained audit log
   of the run (configuration, telemetry every 100 steps, every decision,
-  incident, checkpoint record). Decompress, then
-  `runguard verify runguard.jsonl` and `runguard replay runguard.jsonl`.
+  incident, checkpoint record). `runguard verify` and `runguard replay` read it
+  as it is on `master`; the tagged releases (`v0.1.0`, `v0.1.1`) need it decompressed first.
 - `results/v0.1.0/windows-t1000/fa/<arch>_s<seed>/summary.json`: the counts above, the corpus hash and the
   provenance.
 - `results/v0.1.0/windows-t1000/fa/<arch>_s<seed>/series.npz`: the loss and pre-clipping gradient norm of

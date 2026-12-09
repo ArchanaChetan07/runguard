@@ -1,7 +1,6 @@
 """Recovery safety (shadow mode, recovery budget, pre-flight checks) and
 checkpoint completeness (full-state capture / restore, rollback check)."""
 
-import copy
 
 import numpy as np
 import torch
@@ -163,9 +162,11 @@ def test_full_state_rollback_reproduces_the_original_run(tmp_path):
 def test_rollback_without_the_data_position_is_flagged(tmp_path):
     r = Run(tmp_path)
     ds = r.train(0, 1000, blowup_at=520)
+    assert ds[-1].rollback_to["step"] == 400
     plan = r.guard.plan_recovery()
     out = r.guard.restore(torch.load(plan["target"]["path"], weights_only=False), scheduler=r.sched)
-    # the data generator is NOT repositioned: the restored run sees different batches
+    assert out["resume"]["verified"]           # the checkpoint itself is fine ...
+    # ... but the data generator is NOT repositioned: the restored run sees different batches
     r.train(401, 700)
     (chk,) = r.guard.monitor.rollback_checks
     assert chk["verdict"] == "mismatch" and "data position" in chk["why"]

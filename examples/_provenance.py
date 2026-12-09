@@ -3,7 +3,8 @@
 Every experiment in examples/ writes `provenance()` into its JSON output, so a
 number in results/ can be traced to the exact source that produced it:
 
-  source.commit         git commit of the checkout (None outside git)
+  source.commit         git commit of the checkout (None outside git, or when git could not
+                        run: source.git_error then says why)
   source.trees          git tree id of src/, examples/, scripts/, tests/,
                         pyproject.toml at that commit
   source.dirty          tracked files modified relative to the commit
@@ -41,12 +42,22 @@ def clean_path(s) -> str:
     return s
 
 
+GIT_ERRORS: list[str] = []      # why a git query failed, recorded in source()["git_error"]
+
+
 def _git(*args) -> str | None:
+    """Run git in the checkout. stdin is never inherited: a run can outlive the terminal that started
+    it, and on Windows a process whose stdin handle has gone stale cannot start another process."""
     try:
-        r = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError):
+        r = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=30,
+                           stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        GIT_ERRORS.append(f"git {args[0]}: {type(e).__name__}: {e}")
         return None
-    return r.stdout.strip() if r.returncode == 0 else None
+    if r.returncode != 0:
+        GIT_ERRORS.append(f"git {args[0]}: exit {r.returncode}: {r.stderr.strip()[:200]}")
+        return None
+    return r.stdout.strip()
 
 
 def source_files() -> list[Path]:
@@ -78,6 +89,8 @@ def source() -> dict:
         st = _git("status", "--porcelain", "--untracked-files=normal", "--", *TRACKED)
         out["dirty"] = None if st is None else bool(st)
         out["describe"] = _git("describe", "--tags", "--always", "--dirty")
+    else:
+        out["git_error"] = GIT_ERRORS[-1] if GIT_ERRORS else "not a git checkout"
     return out
 
 
@@ -102,7 +115,7 @@ def environment() -> dict:
 def nvidia_smi(*fields) -> str | None:
     try:
         r = subprocess.run(["nvidia-smi", f"--query-gpu={','.join(fields)}", "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
     return r.stdout.strip() if r.returncode == 0 else None

@@ -109,3 +109,30 @@ def test_watch_reloads_until_the_log_is_closed(rollback_log, tmp_path):
     assert cli.main(["dashboard", str(rollback_log), "-o", str(tmp_path / "c.html"), "--watch", "1"]) == 0
     closed_page = (tmp_path / "c.html").read_text(encoding="utf-8")
     assert 'http-equiv="refresh"' not in closed_page and "replay reproduces all" in closed_page
+
+
+def test_every_command_reads_a_gzipped_log(rollback_log, tmp_path, capsys):
+    """Published logs are gzipped (results/**/runguard.jsonl.gz): each command reads them as they are,
+    and default output names drop the .gz."""
+    import gzip
+    import shutil
+    gz = tmp_path / "runguard.jsonl.gz"
+    with open(rollback_log, "rb") as src, gzip.open(gz, "wb") as dst:
+        shutil.copyfileobj(src, dst)
+    assert cli.main(["verify", str(gz)]) == 0
+    assert cli.main(["replay", str(gz)]) == 0
+    assert cli.main(["status", str(gz)]) == 0
+    assert cli.main(["dashboard", str(gz)]) == 0 and (tmp_path / "runguard.html").is_file()
+    assert cli.main(["report", str(gz)]) == 0 and (tmp_path / "runguard.report.md").is_file()
+    assert not list(tmp_path.glob("*.gz.*")) and not list(tmp_path.glob("*.jsonl.html"))
+    plain, packed = collect(rollback_log), collect(gz)
+    assert packed["verify"] == plain["verify"] and packed["replay"] == plain["replay"]
+    assert packed["rows"] == plain["rows"] and packed["decisions"] == plain["decisions"]
+
+
+def test_a_missing_log_is_a_usage_error(tmp_path, capsys):
+    for cmd in ("verify", "replay", "report", "status", "dashboard"):
+        with pytest.raises(SystemExit) as e:
+            cli.main([cmd, str(tmp_path / "nope.jsonl")])
+        assert e.value.code == 2
+        assert "no such audit log" in capsys.readouterr().err

@@ -201,6 +201,9 @@ runguard dashboard runs/exp1/runguard.jsonl -o run.html   # one HTML page; --wat
                                                           # it every 10 s while the run is live
 ```
 
+Every command also reads a gzipped log (`runguard.jsonl.gz`, as published in `results/`); in the
+tagged releases, decompress it first.
+
 The report (built from the log alone) leads with the mode and the current recommendation, then
 the audit status, every incident with its evidence and (in shadow mode) its outcome, checkpoints
 with completeness and file hashes, recovery plans, restores with per-component digest checks and
@@ -225,8 +228,8 @@ for the fix), produced from a fresh `git clone` of the tagged source on two mach
 - **Linux:** a rented instance with two NVIDIA RTX PRO 4000 Blackwell (24 GB, PCIe), torch 2.11,
   NCCL 2.28.9, DeepSpeed 0.20.2.
 
-[`docs/reproducing.md`](docs/reproducing.md) has the commands, and `scripts/check_provenance.py`
-checks that each file came from this code.
+[`docs/reproducing.md`](docs/reproducing.md) has the commands. At a release's tag,
+`scripts/check_provenance.py results/<release>` checks that each of its files came from that code.
 
 **Tests** (`pytest`, 72 passed and 1 skipped on both machines at `v0.1.1`, 69 at `v0.1.0`; 1.2 to 3.3 minutes; the skipped test needs a spikewatch checkout next to this one): bit-exact equivalence with the batch detector, every policy branch, Adam-family optimizers with no false violations, corruption inside, between and during AMP-skipped steps, round-robin sampling covering every tensor once per cycle, a scheduler changing the learning rate after the step, ZeRO-style per-group stepping, a DeepSpeed-style engine restore with every component's digest matched, sharded checkpoints saved by one rank, tamper detection, replay across rollbacks and new processes, full-state rollbacks (exact, mismatch, tampered, new process, GPU-mapped, a missing component flagged incomplete), the extended rollback check (followed past the first 20 losses when bit-exact, stopped when only close, concluded when interrupted by another restore), shadow mode, the recovery budget, two-process DDP and three-process rank failures (dead, hung, briefly slow) over gloo.
 

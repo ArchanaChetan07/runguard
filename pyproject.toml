@@ -29,3 +29,11 @@ runguard = ["calibrations/*.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# E741 (a variable named l) and E702 (two statements on one line, used in compact test setup) are
+# style choices of this code base, not errors
+ignore = ["E741", "E702"]

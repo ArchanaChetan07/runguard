@@ -113,7 +113,7 @@ def transient(name, frac, faults, seed=0):
     N = len(params)
     for _ in range(5):
         train_step(model, opt, integ, loss_fn, gen)
-    hits = sampled = theory = 0.0
+    sampled = theory = 0.0
     det = 0
     for t in range(faults * 3):
         fault = t % 3 == 0

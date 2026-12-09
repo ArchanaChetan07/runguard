@@ -4,6 +4,16 @@
 
 - **Dashboard:** `runguard dashboard LOG -o run.html [--watch N]`, a self-contained HTML page built
   from the audit log (`docs/dashboard_demo.html`).
+- **Gzipped logs:** every `runguard` command reads `.jsonl.gz`; default output names drop the `.gz`.
+  A missing log is a usage error (exit 2) instead of a traceback.
+- **Provenance:** `examples/_provenance.py` starts `git` and `nvidia-smi` with stdin closed (on
+  Windows a run that outlives its terminal could not start them and recorded no commit), and records
+  why in `source.git_error` when git cannot run.
+- **Docs:** check each release's results at its own tag. The `v0.1.1` docs say to run
+  `check_provenance.py results`, which at `v0.1.1` reports `results/v0.1.0` as BAD, correctly: those
+  were computed with the code before the fix.
+- **Tests:** `scripts/check_provenance.py` is tested end to end on a throwaway repository; the
+  data-position rollback test also checks the rollback and the restore; unused code removed.
 
 ## v0.1.1 (2026-12-09)
 

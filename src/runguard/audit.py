@@ -68,8 +68,25 @@ class VerifyResult:
     line: int | None = None
 
 
+def open_log(path):
+    """Open an audit log for reading. A published or archived log may be gzipped (`.jsonl.gz`); its
+    records, and so its hash chain, are the same once decompressed."""
+    if str(path).endswith(".gz"):
+        import gzip
+        return gzip.open(path, "rt", encoding="utf-8")
+    return open(path, encoding="utf-8")
+
+
+def sibling(path, suffix: str) -> Path:
+    """A file next to the log with another suffix: run.jsonl / run.jsonl.gz -> run<suffix>."""
+    p = Path(path)
+    if p.suffix == ".gz":
+        p = p.with_suffix("")
+    return p.with_suffix(suffix)
+
+
 def read(path) -> list[dict]:
-    with open(path, encoding="utf-8") as f:
+    with open_log(path) as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
@@ -87,7 +104,7 @@ def latest_step(records: list[dict]) -> int | None:
 def verify(path) -> VerifyResult:
     prev, n = GENESIS, 0
     try:
-        with open(path, encoding="utf-8") as f:
+        with open_log(path) as f:
             for i, line in enumerate(f, 1):
                 if not line.strip():
                     continue

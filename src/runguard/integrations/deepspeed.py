@@ -181,7 +181,8 @@ class DeepSpeedGuard:
             ds = saved.get(k)
             if not ds:
                 return "loaded (no digest saved)"
-            return "match" if digest(obj) == ds[g.rank if len(ds) == g.world else 0] else                 "MISMATCH: differs from what was saved"
+            mine = ds[g.rank if len(ds) == g.world else 0]
+            return "match" if digest(obj) == mine else "MISMATCH: differs from what was saved"
 
         self.data_state = None
         same_world = cs.get("runguard_world_size", g.world) == g.world

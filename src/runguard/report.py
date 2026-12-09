@@ -11,7 +11,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
-from .audit import latest_step, read, replay, verify
+from .audit import latest_step, read, replay, sibling, verify
 
 ACTION_TEXT = {"continue": "continue training", "watch": "keep training, have the last good checkpoint ready",
                "rollback": "stop and roll back", "restart": "stop, replace the suspect node, restart from a checkpoint",
@@ -327,7 +327,7 @@ def build_report(audit_path, figure: Path | None = None) -> str:
 
 def write_report(audit_path, out_path=None, plot: bool = True) -> Path:
     audit_path = Path(audit_path)
-    out = Path(out_path) if out_path else audit_path.with_suffix(".report.md")
+    out = Path(out_path) if out_path else sibling(audit_path, ".report.md")
     fig = None
     if plot:
         recs = read(audit_path)

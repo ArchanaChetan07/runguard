@@ -199,11 +199,11 @@ def main():
         return phase(a)
     Path(a.out).mkdir(parents=True, exist_ok=True)
     me = [sys.executable, str(Path(__file__).resolve()), "--device", a.device, "--out", a.out]
-    subprocess.run(me + ["--phase", "reference"], check=True)
+    subprocess.run(me + ["--phase", "reference"], check=True, stdin=subprocess.DEVNULL)
     rows = []
     for v in VARIANTS:
-        subprocess.run(me + ["--phase", "crashed", "--variant", v], check=True)
-        subprocess.run(me + ["--phase", "resumed", "--variant", v], check=True)
+        subprocess.run(me + ["--phase", "crashed", "--variant", v], check=True, stdin=subprocess.DEVNULL)
+        subprocess.run(me + ["--phase", "resumed", "--variant", v], check=True, stdin=subprocess.DEVNULL)
         r = json.loads((Path(a.out) / v / "result.json").read_text())
         rows.append(r)
         rc = r["rollback_check"] or {}
