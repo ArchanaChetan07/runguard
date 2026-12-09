@@ -109,6 +109,9 @@ and lists what did not come back as saved in `guard.incomplete`.
 
 ## How it decides
 
+[`docs/architecture.md`](docs/architecture.md) describes the components, the per-step data
+flow, the incident state machine and the audit-log format in detail.
+
 **1. Detection (anomalous loss / gradients).** Per signal: a causal robust residual
 (median / MAD), a conformal p-value against its own recent history, a cluster-aware tail e-value;
 the signals are averaged and fed to a mixture Shiryaev-Roberts statistic. The alarm threshold is
@@ -116,7 +119,7 @@ the signals are averaged and fed to a mixture Shiryaev-Roberts statistic. The al
 per 1000 steps; it holds when the calibration matches the run, and the measured rates are below.
 Only the tail calibrators are fitted (on stable stretches of OLMo-1B pretraining, or of small GPT
 runs for `small_run()`); provenance is in `src/runguard/calibrations/`. The detector is a
-streaming port of [spikewatch](../spikewatch) and is tested to reproduce it to 1e-9.
+streaming port of [spikewatch](https://github.com/ArchanaChetan07/LLM-Training-Loss-Spike-Detection) and is tested to reproduce it to 1e-9.
 
 **2. Optimizer-state integrity (corruption).** Three checks, each against state RunGuard recorded
 itself, in host memory, after the last step that passed (never against the state being checked):
@@ -199,6 +202,9 @@ runguard status runs/exp1/runguard.jsonl    # current recommendation; exit 2 if 
                                             # checkpoints, rank stalls / failures
 runguard dashboard runs/exp1/runguard.jsonl -o run.html   # one HTML page; --watch 10 rewrites
                                                           # it every 10 s while the run is live
+runguard metrics runs/exp1/runguard.jsonl --gpus 64 --usd-per-gpu-hour 2.5
+        # per incident: decision latency, steps discarded, recovery time, wasted GPU-hours;
+        # crash restarts and the work they redid; every event that needed a person
 ```
 
 Every command also reads a gzipped log (`runguard.jsonl.gz`, as published in `results/`); in the
@@ -576,7 +582,8 @@ src/runguard/
   audit.py         hash-chained log, verify, replay
   report.py        Markdown report (+ PNG)
   dashboard.py     self-contained HTML dashboard
-  cli.py           runguard verify | replay | report | status | dashboard
+  metrics.py       incident and restart costs, interventions (`runguard metrics`)
+  cli.py           runguard verify | replay | report | status | dashboard | metrics
   integrations/deepspeed.py
   calibrations/    detector calibrations with provenance
 examples/          demo_gpt.py              GPU demo: spike, divergence, bit flip, two recoveries
@@ -591,7 +598,8 @@ examples/          demo_gpt.py              GPU demo: spike, divergence, bit fli
                    _provenance.py           source, environment and command recorded in every result
 scripts/           reproduce.py             every stage from a clean checkout; --summary, --compare
                    check_provenance.py      were these results produced by this code?
-docs/              false_alarms.md, sampling.md, performance.md, reproducing.md
+docs/              architecture.md, false_alarms.md, sampling.md, performance.md, reproducing.md,
+                   independent_reproduction.md (a 15-minute check for outside engineers)
 results/           every published number, by release and machine (results/README.md)
 CHANGELOG.md       what each release changed
 ```

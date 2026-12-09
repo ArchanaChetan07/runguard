@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`runguard metrics`:** per incident, the decision latency, steps discarded, recovery time and
+  wasted GPU-hours (optionally in dollars); crash restarts and the work they redid; every event that
+  needed a person or the scheduler. Computed from the audit log alone, with stated definitions, for
+  pilots (`src/runguard/metrics.py`).
+- **Docs:** `docs/architecture.md` (components, per-step data flow, incident state machine,
+  audit-log format) and `docs/independent_reproduction.md` (fault detection and recovery reproduced
+  from a fresh clone, with pass criteria and a tamper test), plus a GitHub issue template for
+  reproduction reports.
+- **Release preparation:** the spikewatch link points to its public repository.
 - **Dashboard:** `runguard dashboard LOG -o run.html [--watch N]`, a self-contained HTML page built
   from the audit log (`docs/dashboard_demo.html`).
 - **Gzipped logs:** every `runguard` command reads `.jsonl.gz`; default output names drop the `.gz`.

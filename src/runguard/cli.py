@@ -1,4 +1,4 @@
-"""runguard verify | replay | report | status | dashboard <audit.jsonl | audit.jsonl.gz>
+"""runguard verify | replay | report | status | dashboard | metrics <audit.jsonl | audit.jsonl.gz>
 
   verify   check the hash chain (exit 1 if broken)
   replay   re-run the decision policy on the logged inputs; exit 1 unless it
@@ -9,6 +9,8 @@
   dashboard  one self-contained HTML page: status, loss / gradient-norm charts with
            incidents, restores and checkpoints, and every table (--watch N: rewrite
            every N seconds until the run closes)
+  metrics  what each incident cost (decision latency, discarded steps, recovery time,
+           wasted GPU-hours) and every event that needed a person (runguard/metrics.py)
 """
 
 from __future__ import annotations
@@ -94,6 +96,15 @@ def _dashboard(a) -> int:
     return 0
 
 
+def _metrics(a) -> int:
+    from .metrics import format_text, from_log, write_json
+    m = from_log(a.log, gpus=a.gpus, usd_per_gpu_hour=a.usd_per_gpu_hour)
+    print(format_text(m))
+    if a.json:
+        print(write_json(m, a.json))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="runguard", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -112,6 +123,12 @@ def main(argv=None) -> int:
     p.add_argument("--watch", type=float, default=None, metavar="SECONDS",
                    help="rewrite the page every SECONDS until the log is closed; the page reloads itself")
     p.set_defaults(fn=_dashboard)
+    p = sub.add_parser("metrics")
+    p.add_argument("log")
+    p.add_argument("--gpus", type=int, default=None, help="GPUs the run used (default: its world size)")
+    p.add_argument("--usd-per-gpu-hour", type=float, default=None, help="price, to report the wasted cost")
+    p.add_argument("--json", default=None, metavar="FILE", help="also write every metric and definition as JSON")
+    p.set_defaults(fn=_metrics)
     a = ap.parse_args(argv)
     if not Path(a.log).is_file():
         ap.error(f"no such audit log: {a.log}")   # exit 2, like any usage error
