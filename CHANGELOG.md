@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Dashboard:** `runguard dashboard LOG -o run.html [--watch N]`, a self-contained HTML page built
+  from the audit log (`docs/dashboard_demo.html`).
+
 ## v0.1.1 (2026-12-09)
 
 - **Fixed:** false integrity violations with PyTorch ≥ 2.10's fused Adam / AdamW, which computes

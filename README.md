@@ -39,7 +39,7 @@ Details and evidence for each are in [Results](#results).
 | P1 | Validate two-GPU NCCL recovery | **Done** (above, item 4). NCCL exposed a liveness bug, fixed before the freeze: an asynchronous collective returns at once and the rank blocks later, so a waiting rank looked idle. |
 | P1 | Independent fresh-clone reproduction | **Done, on two machines** (Windows + T1000; Linux + 2 × Blackwell), from `git clone`. It found two real problems: a test reference file hidden by `.gitignore`, and false integrity violations with PyTorch ≥ 2.10's fused Adam, fixed in `v0.1.1` and re-validated on both machines. [`docs/reproducing.md`](docs/reproducing.md), [`results/`](results/README.md). |
 | P1 | Publish performance methodology and raw measurements | **Done.** [`docs/performance.md`](docs/performance.md): procedure, statistics, every timed step, two GPUs. Every-step checking costs +17 to +27% on a T1000 but **+32 to +131% on a Blackwell GPU**; every 10 steps costs at most 3%. |
-| P2 | Add a simple dashboard | Not in this release: a source change, made after the tag so that the tagged source stays the tested one. |
+| P2 | Add a simple dashboard | **Done, after the release tags** (a source change, so the tagged source stays the tested one). `runguard dashboard LOG -o run.html [--watch 10]` writes one self-contained HTML page built from the audit log alone: status, audit verification, loss and gradient-norm charts with incidents, restores and checkpoints, and every table. Example: [`docs/dashboard_demo.html`](docs/dashboard_demo.html), the GPU demo's log. |
 
 ## Quick start (PyTorch)
 
@@ -197,12 +197,25 @@ runguard report runs/exp1/runguard.jsonl    # (re)write the Markdown report + PN
 runguard status runs/exp1/runguard.jsonl    # current recommendation; exit 2 if action is required;
                                             # warns on rollback-check mismatches, rejected
                                             # checkpoints, rank stalls / failures
+runguard dashboard runs/exp1/runguard.jsonl -o run.html   # one HTML page; --watch 10 rewrites
+                                                          # it every 10 s while the run is live
 ```
 
 The report (built from the log alone) leads with the mode and the current recommendation, then
 the audit status, every incident with its evidence and (in shadow mode) its outcome, checkpoints
 with completeness and file hashes, recovery plans, restores with per-component digest checks and
 rollback checks, rank reports, the decision timeline and the method.
+
+The dashboard is one HTML file with no external resources, built from the log alone, so it can be
+attached to an incident ticket. It shows:
+- the current recommendation and whether the hash chain verifies (and, once the log is closed,
+  whether replay reproduces every decision);
+- loss and gradient norm, with the rolled-back stretches greyed out, incident bands, restores
+  and verified checkpoints;
+- incidents, restores, recovery plans and rank reports as tables.
+
+The charts have a keyboard-driven crosshair and a table view, and follow the system light or dark
+theme. [`docs/dashboard_demo.html`](docs/dashboard_demo.html) is the GPU demo's dashboard.
 
 ## Results
 
@@ -559,7 +572,8 @@ src/runguard/
   guard.py         RunGuard: hooks, distributed reduction, checkpoints, recovery, audit
   audit.py         hash-chained log, verify, replay
   report.py        Markdown report (+ PNG)
-  cli.py           runguard verify | replay | report | status
+  dashboard.py     self-contained HTML dashboard
+  cli.py           runguard verify | replay | report | status | dashboard
   integrations/deepspeed.py
   calibrations/    detector calibrations with provenance
 examples/          demo_gpt.py              GPU demo: spike, divergence, bit flip, two recoveries

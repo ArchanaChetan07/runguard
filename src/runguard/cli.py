@@ -6,6 +6,9 @@
   report   (re)write the Markdown recovery report (+ PNG if matplotlib)
   status   current recommendation and open incident (exit 2 if action is required),
            plus warnings: rollback-check mismatches, rejected checkpoints, rank stalls / failures
+  dashboard  one self-contained HTML page: status, loss / gradient-norm charts with
+           incidents, restores and checkpoints, and every table (--watch N: rewrite
+           every N seconds until the run closes)
 """
 
 from __future__ import annotations
@@ -83,6 +86,13 @@ def _status(a) -> int:
     return 2 if pending else 0
 
 
+def _dashboard(a) -> int:
+    from .dashboard import watch, write_dashboard
+    out = watch(a.log, a.out, every=a.watch) if a.watch else write_dashboard(a.log, a.out)
+    print(out)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="runguard", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -95,6 +105,12 @@ def main(argv=None) -> int:
     p.add_argument("-o", "--out", default=None)
     p.add_argument("--no-plot", action="store_true")
     p.set_defaults(fn=_report)
+    p = sub.add_parser("dashboard")
+    p.add_argument("log")
+    p.add_argument("-o", "--out", default=None, help="HTML file (default: the log's name with .html)")
+    p.add_argument("--watch", type=float, default=None, metavar="SECONDS",
+                   help="rewrite the page every SECONDS until the log is closed; the page reloads itself")
+    p.set_defaults(fn=_dashboard)
     a = ap.parse_args(argv)
     return a.fn(a)
 
