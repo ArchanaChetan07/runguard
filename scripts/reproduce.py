@@ -105,6 +105,21 @@ def commands(stage: str, out: Path, a) -> list[list[str]] | None:
     raise ValueError(stage)
 
 
+def _run(cmd, f) -> int:
+    """Run one command with its output appended to the open log `f`; return its exit status.
+
+    stdin is never inherited: a stage can outlive the terminal that started it, and on Windows a
+    child that inherits a stale console handle cannot be created at all. A command that cannot be
+    started is logged and counts as failed (-1) rather than stopping the other stages."""
+    f.flush()
+    try:
+        return subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
+    except OSError as e:
+        f.write(f"could not start {cmd[0]}: {e}\n")
+        f.flush()
+        return -1
+
+
 def run_stage(stage: str, out: Path, a) -> dict:
     (out / "logs").mkdir(parents=True, exist_ok=True)
     (out / "manifest").mkdir(parents=True, exist_ok=True)
@@ -126,7 +141,7 @@ def run_stage(stage: str, out: Path, a) -> dict:
                     print(f"[{stage}] {' '.join(clean_path(x) for x in c[1:])}", flush=True)
                     f.write(f"$ {' '.join(clean_path(x) for x in c)}\n")
                     f.flush()
-                    codes.append(subprocess.run(c, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode)
+                    codes.append(_run(c, f))
             rec["returncodes"] = codes
             rec["ok"] = all(x == 0 for x in codes)
     rec["seconds"] = round(time.time() - t0)
@@ -161,7 +176,8 @@ def run_fa(out: Path, a, log: Path) -> dict:
             c = cmd(arch, seed, dev)
             lf.write(f"$ {' '.join(clean_path(x) for x in c)}\n")
             lf.flush()
-            running.append((job, subprocess.Popen(c, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT), f))
+            running.append((job, subprocess.Popen(c, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT,
+                                                  stdin=subprocess.DEVNULL), f))
         while cpu_q or gpu_q or running:
             n_cpu = sum(1 for j, *_ in running if j[2] == "cpu")
             n_gpu = sum(1 for j, *_ in running if j[2] == "cuda")
@@ -180,9 +196,12 @@ def run_fa(out: Path, a, log: Path) -> dict:
                     lf.write(f"{job[0]} s{job[1]} {job[2]}: exit {p.returncode}\n")
                     lf.flush()
                     print(f"[fa] {job[0]} s{job[1]} {job[2]}: exit {p.returncode} ({len(done)} done)", flush=True)
-        s = subprocess.run(ex("fa_summary.py", "--runs", fa, "--out", fa / "summary"), cwd=ROOT,
-                           stdout=lf, stderr=subprocess.STDOUT)
-    return {"runs": done, "ok": all(d["returncode"] == 0 for d in done) and s.returncode == 0,
+        c = ex("fa_summary.py", "--runs", fa, "--out", fa / "summary")
+        lf.write(f"$ {' '.join(clean_path(x) for x in c)}\n")
+        lf.flush()
+        code = _run(c, lf)
+        lf.write(f"fa_summary: exit {code}\n")
+    return {"runs": done, "summary_returncode": code, "ok": all(d["returncode"] == 0 for d in done) and code == 0,
             "fa_steps": a.fa_steps}
 
 
@@ -290,7 +309,7 @@ def summary(d: Path) -> str:
     integ = [p for p in (d / "integrity_cpu.json", d / "integrity_cuda.json") if p.exists()]
     if integ:
         r = subprocess.run(ex("validate_integrity.py", "--summarize", *integ), cwd=ROOT, capture_output=True,
-                           text=True)
+                           text=True, stdin=subprocess.DEVNULL)
         out += ["", "## Integrity matrix", "", r.stdout.strip()]
     if (d / "fa" / "summary.md").exists():
         out += ["", "## False alarms", "", (d / "fa" / "summary.md").read_text().strip()]

@@ -16,6 +16,11 @@ compared with this checkout:
                          checker) and tests/ do not, and every result records
                          the full command line that produced it. The trees that
                          do differ are listed
+  OK, same source hash   the record has no git state (the run could not start
+                         `git`, e.g. after the terminal that launched it closed),
+                         but its source hash is this checkout's, or that of a
+                         clean checkout accepted above. The hash covers every
+                         source file on disk, so the code is identical
   BAD                    anything else, or a modified (dirty) checkout
 
 Exit status 1 if any group is BAD.
@@ -61,20 +66,35 @@ def main():
         print(f"no results with provenance under {d}")
         return 1
     bad = 0
-    for (commit, sha, dirty), files in groups.items():
-        t = trees[(commit, sha, dirty)]
-        same_code = dirty is False and bool(head) and all(t.get(k) and t.get(k) == head.get(k) for k in CODE)
-        if sha == here and dirty is False:
+    verdicts = {}
+    clean_ok = {}       # source hash -> commit, for clean checkouts accepted on their git state
+    for key in sorted(groups, key=lambda k: k[0] is None):      # records with git state first
+        commit, sha, dirty = key
+        t = trees[key]
+        if commit is None:
+            if sha == here:
+                verdict = "OK, same source hash as this checkout (git state not recorded)"
+            elif sha in clean_ok:
+                verdict = f"OK, same source hash as the clean checkout of {clean_ok[sha][:7]} (git state not recorded)"
+            else:
+                verdict = "BAD"
+        elif sha == here and dirty is False:
             verdict = "OK, identical source"
-        elif same_code:
+        elif dirty is False and bool(head) and all(t.get(k) and t.get(k) == head.get(k) for k in CODE):
             diff = [k for k in head if t.get(k) != head.get(k)]
             verdict = "OK, same code" + (f" (differs only in {', '.join(diff)})" if diff else "")
         else:
             verdict = "BAD"
+        if commit is not None and dirty is False and verdict.startswith("OK"):
+            clean_ok[sha] = commit
+        verdicts[key] = verdict
+    for key, files in groups.items():
+        commit, sha, dirty = key
+        verdict = verdicts[key]
         ok = verdict.startswith("OK")
         bad += not ok
         print(f"{verdict}: commit {commit}, source sha256 {sha[:16]}..., dirty={dirty}: {len(files)} result files")
-        if not ok:
+        if not ok or commit is None:
             for x in files[:10]:
                 print(f"      {x}")
     print("all results were produced by the code in this checkout" if not bad else
