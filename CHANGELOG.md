@@ -10,7 +10,8 @@
   audit-log format) and `docs/independent_reproduction.md` (fault detection and recovery reproduced
   from a fresh clone, with pass criteria and a tamper test), plus a GitHub issue template for
   reproduction reports.
-- **Release preparation:** the spikewatch link points to its public repository.
+- **Release preparation:** Apache-2.0 `LICENSE` file (the license `pyproject.toml` already declared); the
+  spikewatch link points to its public repository.
 - **Dashboard:** `runguard dashboard LOG -o run.html [--watch N]`, a self-contained HTML page built
   from the audit log (`docs/dashboard_demo.html`).
 - **Gzipped logs:** every `runguard` command reads `.jsonl.gz`; default output names drop the `.gz`.

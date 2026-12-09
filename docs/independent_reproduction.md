@@ -30,7 +30,7 @@ that is a finding: report it.
 **1. Clone the release and install it in a fresh environment.**
 
 ```
-git clone <repository URL> runguard
+git clone https://github.com/ArchanaChetan07/runguard runguard
 cd runguard
 git checkout v0.1.1
 python -m venv .venv

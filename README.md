@@ -603,3 +603,7 @@ docs/              architecture.md, false_alarms.md, sampling.md, performance.md
 results/           every published number, by release and machine (results/README.md)
 CHANGELOG.md       what each release changed
 ```
+
+## License
+
+Apache License 2.0: see [`LICENSE`](LICENSE).
