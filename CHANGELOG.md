@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.1 (2026-12-09)
+
+- **Fixed:** false integrity violations with PyTorch ≥ 2.10's fused Adam / AdamW, which computes
+  with float32 betas. A step is accepted when it matches either the float64 or the float32
+  coefficients exactly; the tolerance is unchanged, so a fault must be inconsistent with both.
+  Validated from fresh clones on both machines: 0 false violations in 90 configurations, the same
+  detections as before, 72 tests passing (`results/v0.1.1/`).
+- `scripts/check_provenance.py` accepts a release that changes only the version string.
+
 ## v0.1.0 (2026-12-09)
 
 The first release whose every published number was reproduced from a fresh `git clone` on two

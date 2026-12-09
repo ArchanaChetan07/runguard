@@ -1,0 +1,4 @@
+$ ~\anaconda3\python.exe -m pytest -q -p no:cacheprovider -p no:warnings -rfE
+..s..................................................................... [ 98%]
+.                                                                        [100%]
+72 passed, 1 skipped in 200.25s (0:03:20)

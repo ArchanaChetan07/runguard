@@ -15,7 +15,11 @@ compared with this checkout:
                          computes a result; scripts/ (the stage runner and this
                          checker) and tests/ do not, and every result records
                          the full command line that produced it. The trees that
-                         do differ are listed
+                         do differ are listed. A release that changes only the
+                         version string still counts as the same code: every
+                         line `git diff` shows between the two trees must be a
+                         `__version__ = "..."` or `version = "..."` assignment
+                         (this needs the producing commit in the history)
   OK, same source hash   the record has no git state (the run could not start
                          `git`, e.g. after the terminal that launched it closed),
                          but its source hash is this checkout's, or that of a
@@ -29,6 +33,8 @@ Exit status 1 if any group is BAD.
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -38,6 +44,18 @@ sys.path.insert(0, str(ROOT / "examples"))
 from _provenance import content_sha256, source  # noqa: E402
 
 CODE = ("src", "examples", "pyproject.toml")   # what computes a result
+VERSION_LINE = re.compile(r'^[+-]\s*(__version__|version)\s*=\s*"[^"]*"\s*$')
+
+
+def version_only(old: str, new: str) -> bool:
+    """True when git can show the difference between two trees (or blobs) and every changed line is a
+    version assignment. False when the objects are not in this repository."""
+    r = subprocess.run(["git", "-C", str(ROOT), "diff", "-U0", "--no-color", "--no-ext-diff", old, new],
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if r.returncode != 0:
+        return False
+    changed = [ln for ln in r.stdout.splitlines() if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
+    return bool(changed) and all(VERSION_LINE.match(ln) for ln in changed)
 
 
 def main():
@@ -80,9 +98,11 @@ def main():
                 verdict = "BAD"
         elif sha == here and dirty is False:
             verdict = "OK, identical source"
-        elif dirty is False and bool(head) and all(t.get(k) and t.get(k) == head.get(k) for k in CODE):
+        elif dirty is False and bool(head) and all(t.get(k) and head.get(k) for k in CODE) and                 all(t[k] == head[k] or version_only(t[k], head[k]) for k in CODE):
             diff = [k for k in head if t.get(k) != head.get(k)]
-            verdict = "OK, same code" + (f" (differs only in {', '.join(diff)})" if diff else "")
+            versioned = [k for k in CODE if t[k] != head[k]]
+            verdict = "OK, same code" + (f" apart from the version string in {', '.join(versioned)}"
+                                         if versioned else "") +                 (f" (differs only in {', '.join(diff)})" if diff else "")
         else:
             verdict = "BAD"
         if commit is not None and dirty is False and verdict.startswith("OK"):

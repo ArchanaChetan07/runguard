@@ -8,11 +8,13 @@ file, whether the checkout was modified), its environment and its command line.
 | folder | source | what |
 |---|---|---|
 | `v0.1.0/` | tag `v0.1.0`: the code of commit `dc1de2b` | the full reproduction on two machines |
+| `v0.1.1/` | tag `v0.1.1`: `v0.1.0` + the float32-coefficient fix (`62b3f5c`, merged) + version 0.1.1 | the integrity matrix and test suite re-run with the fix, on both machines |
 
-Check the folder against the source it claims:
+Check a folder against the source it claims:
 
 ```
 git checkout v0.1.0 && python scripts/check_provenance.py results/v0.1.0
+git checkout v0.1.1 && python scripts/check_provenance.py results/v0.1.1
 ```
 
 ## Machines
@@ -108,4 +110,29 @@ that factor (1.287). A direct comparison on the same machine:
 - the `foreach` and for-loop paths match float64.
 
 In v0.1.0, use `fused=False`, or keep RunGuard in shadow mode, with PyTorch
-≥ 2.10.
+≥ 2.10. **v0.1.1 fixes it.**
+
+## v0.1.1: the fix and its validation
+
+The fix: a step is accepted when it matches either the float64 or the
+float32 coefficients exactly, and the tolerance is unchanged. It touches only
+`src/runguard/integrity.py` and its tests. The integrity matrix and the test
+suite were re-run from a fresh clone of the fix commit on both machines.
+
+Both machines ran a fresh clone of `62b3f5c`, the fix commit itself. It was branched from `4673a50`,
+validated, then merged after `v0.1.0`. At `v0.1.1`, `check_provenance.py` reports *same code apart
+from the version string in src, pyproject.toml*, differing otherwise only in `scripts` (`92d12f8`
+and the version rule). `git diff 62b3f5c v0.1.1 -- src examples pyproject.toml` shows only the
+version lines.
+
+| path | stage | result |
+|---|---|---|
+| `windows-t1000/integrity_cpu.json`, `integrity_cuda.json` | integrity matrix, 26 CPU and 32 CUDA configurations, torch 2.6 | 0 false violations in 11,600 clean checked steps; the detection matrix is identical to `v0.1.0`'s, fault by fault |
+| `windows-t1000/logs/tests.log` | pytest | 72 passed, 1 skipped |
+| `linux-2x-blackwell/integrity_cuda.json` | integrity matrix, 32 CUDA configurations, torch 2.11 | **0 false violations in 6,400 clean checked steps** (`v0.1.0`: 3,815, from the 7 fused configurations); the detection matrix is identical to the Windows one, fault by fault |
+| `linux-2x-blackwell/logs/tests.log` | pytest | 72 passed, 1 skipped |
+| `*/logs/`, `*/manifest/` | every stage's log, and its command, exit status, duration and provenance | |
+
+The fix adds three test cases. One checks that a step computed with float32 coefficients passes,
+and is flagged when only the float64 coefficients are accepted. Two check that a momentum fault and
+a second-moment fault inside such a step are still caught.

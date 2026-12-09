@@ -1,0 +1,4 @@
+$ /venv/main/bin/python -m pytest -q -p no:cacheprovider -p no:warnings -rfE
+..s..................................................................... [ 98%]
+.                                                                        [100%]
+72 passed, 1 skipped in 74.60s (0:01:14)

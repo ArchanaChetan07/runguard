@@ -1,0 +1,61 @@
+{
+ "stage": "integrity_cpu",
+ "started_utc": "2026-12-08T20:28:48Z",
+ "commands": [
+  [
+   "~\\anaconda3\\python.exe",
+   "<repo>\\examples\\validate_integrity.py",
+   "--device",
+   "cpu",
+   "--out",
+   "runs\\repro_fp32\\integrity_cpu.json"
+  ]
+ ],
+ "returncodes": [
+  0
+ ],
+ "ok": true,
+ "seconds": 1005,
+ "log": "runs\\repro_fp32\\logs\\integrity_cpu.log",
+ "provenance": {
+  "source": {
+   "commit": "62b3f5cc74fa3b0b7c362cac21b903238a906d8d",
+   "trees": {
+    "src": "dde2958ed4a9e4943df42ae5282c25d9c62427fb",
+    "examples": "4d45efd323ff7cd8c68a4c45bf4face231c3ee8f",
+    "scripts": "ea15ca95716d105aec9b84ec0a3e0dd08cbf6534",
+    "tests": "34cc5a2b60a4b86f28e477d33b55fbf386af7fc3",
+    "pyproject.toml": "0f55e8c0c1420d863f4d456d4184b271f39180c6"
+   },
+   "dirty": false,
+   "content_sha256": "c2b013812db11b89e1f706eeafcf47026f0cfcaa1dda2634eb4bdfc2a7ddb902",
+   "describe": "62b3f5c"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 16,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-08T20:28:48Z",
+  "finished_utc": "2026-12-08T20:45:34Z",
+  "command": [
+   "scripts/reproduce.py",
+   "--out",
+   "runs/repro_fp32",
+   "--only",
+   "integrity_cpu"
+  ]
+ }
+}

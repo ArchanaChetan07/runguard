@@ -22,7 +22,7 @@ until you switch it to enforce.
 | # | Item | Status |
 |---|---|---|
 | 1 | Checkpoint completeness | **Done.** Full-state checkpoints (model, optimizer, scheduler, AMP scaler, every rank's RNG, data position) with per-component SHA-256 digests; file hash + pre-flight before loading; a restore that leaves a saved component out is flagged; the losses after a restore are compared with the original run's. A run that crashes and is restored in a new process ends **bitwise identical** to an uninterrupted run (weights and optimizer state, CPU and CUDA), and leaving out any one component is caught. |
-| 2 | Adam integrity checks | **Done; 58 configurations on CPU and CUDA with torch 2.6 (11,600 clean steps): 0 false violations.** With torch 2.11, 25 of 32 CUDA configurations are clean and the 7 fused-Adam ones with float32 state raise false violations: a known issue of this release, see [Limitations](#limitations-read-before-relying-on-it). Expected values come from state recorded after the last verified step, never from the state under test. Detection probability of the sampled check measured against theory. Limits below (non-Adam update rules, bf16 weights, sampling). |
+| 2 | Adam integrity checks | **Done; 0 false violations in 58 configurations on CPU and CUDA with torch 2.6 (11,600 clean steps) and in 32 CUDA configurations with torch 2.11 (6,400).** `v0.1.0` raised false violations with fused Adam on torch ≥ 2.10; `v0.1.1` fixes it. Expected values come from state recorded after the last verified step, never from the state under test. Detection probability of the sampled check measured against theory. Limits below (non-Adam update rules, bf16 weights, sampling). |
 | 3 | False-positive rate | **Measured, not a guarantee.** 18 clean 20,000-step runs, 6 architectures, CPU and CUDA (342,000 monitored steps), from a fresh clone: 2 detector alarms (0.006 per 1000 steps, 95% CI 0.001 to 0.021), both closed as benign without a halt; 0 would-be rollbacks; 0 integrity violations in 360,000 checked steps. On held-out OLMo pretraining the same detector ran *above* target (4.7% of windows). The 0.05 / 1000 steps figure stays a *design target*. |
 | 4 | Distributed GPU testing | **Done on one 2-GPU node.** Dead rank, hung rank, corrupted rank, silent gradient divergence and a full recovery (restart from a checkpoint, train on, identical weights on both ranks) pass over **NCCL on 2 × RTX PRO 4000 Blackwell**, started both by `torch.multiprocessing.spawn` and by `torchrun`, and over gloo on Linux and Windows. DeepSpeed ZeRO 0/1/2 passes on 2 GPUs over NCCL and on CPU. Not tested: more than one node, NVLink, more than 2 ranks over NCCL. |
 | 5 | Recovery safety | **Done.** Shadow mode by default; `watch` never halts; enforce mode re-hashes the target before loading, rejects changed checkpoints, escalates to `stop` after 2 recoveries in 2000 steps, and checks the restored run against the original. |
@@ -33,11 +33,11 @@ Details and evidence for each are in [Results](#results).
 
 | Priority | Work | Status |
 |---|---|---|
-| P0 | Freeze and tag exact tested source | **Done.** Tag `v0.1.0` = the source every published result was computed with. Every result file records commit, git trees, a source hash, environment and command line; `scripts/check_provenance.py` verifies them. |
+| P0 | Freeze and tag exact tested source | **Done.** Tags `v0.1.0` and `v0.1.1` each hold the exact source their published results were computed with. Every result file records commit, git trees, a source hash, environment and command line; `scripts/check_provenance.py` verifies them. |
 | P0 | Publish complete false-alarm methodology | **Done.** [`docs/false_alarms.md`](docs/false_alarms.md): runs, data (enwik8, hash-checked), configuration fixed before the runs, counting rules, statistics, calibration overlap, raw data (audit logs, per-step loss and gradient norm), limitations. |
 | P0 | Document sampling guarantees and blind spots | **Done.** [`docs/sampling.md`](docs/sampling.md): what each check covers, the deterministic and probabilistic guarantees with formulas, 10 blind spots, a catch matrix, measured detection against the formulas. |
 | P1 | Validate two-GPU NCCL recovery | **Done** (above, item 4). NCCL exposed a liveness bug, fixed before the freeze: an asynchronous collective returns at once and the rank blocks later, so a waiting rank looked idle. |
-| P1 | Independent fresh-clone reproduction | **Done, on two machines** (Windows + T1000; Linux + 2 × Blackwell), from `git clone`. It found two real problems: a test reference file hidden by `.gitignore`, and false integrity violations with PyTorch ≥ 2.10's fused Adam (a known issue of this release: see [Limitations](#limitations-read-before-relying-on-it)). [`docs/reproducing.md`](docs/reproducing.md), [`results/`](results/README.md). |
+| P1 | Independent fresh-clone reproduction | **Done, on two machines** (Windows + T1000; Linux + 2 × Blackwell), from `git clone`. It found two real problems: a test reference file hidden by `.gitignore`, and false integrity violations with PyTorch ≥ 2.10's fused Adam, fixed in `v0.1.1` and re-validated on both machines. [`docs/reproducing.md`](docs/reproducing.md), [`results/`](results/README.md). |
 | P1 | Publish performance methodology and raw measurements | **Done.** [`docs/performance.md`](docs/performance.md): procedure, statistics, every timed step, two GPUs. Every-step checking costs +17 to +27% on a T1000 but **+32 to +131% on a Blackwell GPU**; every 10 steps costs at most 3%. |
 | P2 | Add a simple dashboard | Not in this release: a source change, made after the tag so that the tagged source stays the tested one. |
 
@@ -206,8 +206,8 @@ rollback checks, rank reports, the decision timeline and the method.
 
 ## Results
 
-Every number below comes from a file in [`results/v0.1.0/`](results/README.md), produced from a
-fresh `git clone` of the tagged source on two machines:
+Every number below comes from a file in [`results/v0.1.0/`](results/README.md) (and `results/v0.1.1/`
+for the fix), produced from a fresh `git clone` of the tagged source on two machines:
 - **Windows:** a workstation with one NVIDIA T1000 (8 GB, Turing), torch 2.6;
 - **Linux:** a rented instance with two NVIDIA RTX PRO 4000 Blackwell (24 GB, PCIe), torch 2.11,
   NCCL 2.28.9, DeepSpeed 0.20.2.
@@ -215,7 +215,7 @@ fresh `git clone` of the tagged source on two machines:
 [`docs/reproducing.md`](docs/reproducing.md) has the commands, and `scripts/check_provenance.py`
 checks that each file came from this code.
 
-**Tests** (`pytest`, 69 passed and 1 skipped on both machines, 1.2 to 3.3 minutes; the skipped test needs a spikewatch checkout next to this one): bit-exact equivalence with the batch detector, every policy branch, Adam-family optimizers with no false violations, corruption inside, between and during AMP-skipped steps, round-robin sampling covering every tensor once per cycle, a scheduler changing the learning rate after the step, ZeRO-style per-group stepping, a DeepSpeed-style engine restore with every component's digest matched, sharded checkpoints saved by one rank, tamper detection, replay across rollbacks and new processes, full-state rollbacks (exact, mismatch, tampered, new process, GPU-mapped, a missing component flagged incomplete), the extended rollback check (followed past the first 20 losses when bit-exact, stopped when only close, concluded when interrupted by another restore), shadow mode, the recovery budget, two-process DDP and three-process rank failures (dead, hung, briefly slow) over gloo.
+**Tests** (`pytest`, 72 passed and 1 skipped on both machines at `v0.1.1`, 69 at `v0.1.0`; 1.2 to 3.3 minutes; the skipped test needs a spikewatch checkout next to this one): bit-exact equivalence with the batch detector, every policy branch, Adam-family optimizers with no false violations, corruption inside, between and during AMP-skipped steps, round-robin sampling covering every tensor once per cycle, a scheduler changing the learning rate after the step, ZeRO-style per-group stepping, a DeepSpeed-style engine restore with every component's digest matched, sharded checkpoints saved by one rank, tamper detection, replay across rollbacks and new processes, full-state rollbacks (exact, mismatch, tampered, new process, GPU-mapped, a missing component flagged incomplete), the extended rollback check (followed past the first 20 losses when bit-exact, stopped when only close, concluded when interrupted by another restore), shadow mode, the recovery budget, two-process DDP and three-process rank failures (dead, hung, briefly slow) over gloo.
 
 ### 1. Checkpoint completeness
 
@@ -299,7 +299,8 @@ fault by fault, and 0 false violations. The 7 that use fused Adam or AdamW with 
 state (fp32, AMP bf16, AMP fp16) raise 187 to 909 false violations in 200 clean steps. Their
 fault runs say nothing, because a false violation comes before the fault. The cause is a change
 in PyTorch's fused kernel, described under [Limitations](#limitations-read-before-relying-on-it);
-the two fused configurations with bf16 weights stayed clean.
+the two fused configurations with bf16 weights stayed clean. With `v0.1.1` all 32 are clean on both
+machines, and the detection matrix is the same on both, fault by fault (`results/v0.1.1/`).
 
 **Sampling: how often is a fault inside one step caught?** (`examples/sampling_detection.py`,
 CPU, AdamW, every step checked; `results/v0.1.0/windows-t1000/sampling.json`.) A fault between steps is caught by exact checks whatever its
@@ -494,12 +495,12 @@ Measure on your own hardware with `examples/overhead.py`.
 
 ## Limitations (read before relying on it)
 
-- **Known issue in v0.1.0: fused Adam on PyTorch ≥ 2.10.** PyTorch's fused Adam / AdamW kernel
-  now computes with float32 betas. `1 − float32(0.999)` differs from `1 − 0.999` by 1.3e-5
-  relative, above the in-step tolerance. The in-step checks therefore flag correct steps: 187–909
-  false violations in 200 steps on torch 2.11, in every fused configuration with float32 state.
-  Found by the fresh-clone reproduction; see `results/README.md`. With v0.1.0 on recent
-  PyTorch, use `fused=False` (the default), or stay in shadow mode.
+- **Fused Adam on PyTorch ≥ 2.10 needs `v0.1.1`.** PyTorch's fused Adam / AdamW kernel now
+  computes with float32 betas, and `1 − float32(0.999)` differs from `1 − 0.999` by 1.3e-5
+  relative, above the in-step tolerance. `v0.1.0` therefore flagged correct steps: 187–909 false
+  violations in 200 steps on torch 2.11, in every fused configuration with float32 state.
+  `v0.1.1` accepts a step that matches either the float64 or the float32 coefficients exactly;
+  the tolerance is unchanged (`results/README.md`).
 - **Every-step checking is expensive on fast GPUs.** +32% to +131% per step on an RTX PRO 4000
   Blackwell, against +17% to +27% on a T1000; every 10 steps costs at most 3%
   (`docs/performance.md`).

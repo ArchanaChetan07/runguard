@@ -168,7 +168,8 @@ test also failed at first, because `pandas` (in the `test` extra) had not been i
 configurations raised false violations on clean steps: every `fused=True` Adam or AdamW with
 float32 optimizer state. PyTorch's fused kernel now computes with float32 betas, and
 `1 − float32(0.999)` differs from `1 − 0.999` by 1.29 × 10⁻⁵ relative, above the 10⁻⁵ in-step
-tolerance. The same configurations are clean on torch 2.6. This is a known issue of `v0.1.0`.
+tolerance. The same configurations are clean on torch 2.6. This is a known issue of `v0.1.0`; the
+fix and its validation on both machines are tag `v0.1.1` (`results/v0.1.1/`).
 
 **Machine paths in the audit logs.** At `dc1de2b`, `reproduce.py` passed absolute output paths,
 so each audit log recorded its checkpoint files under the user's home directory. The logs are
