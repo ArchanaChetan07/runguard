@@ -59,6 +59,9 @@ class PolicyConfig:
     repro_steps: int = 20          # rollback check: losses compared after a restore
     repro_extend: int = 200        #   and, if those are bit-exact, up to this many more
     repro_rtol: float = 1e-3       #   relative difference tolerated (non-deterministic kernels)
+    require_complete_target: bool = True  # enforce mode: recover only to a checkpoint whose training state is
+                                   # complete (capture()) and whose files were hashed (checkpoint_saved());
+                                   # without one the decision is "stop" (an operator decides)
 
     # Defaults: on OLMo-1B's tuning split every major spike (8) recovered, the
     # longest in 191 steps, peak within 14 steps of onset, worst severity 1.01
@@ -81,7 +84,11 @@ class Config:
     integrity_rtol: float = 1e-5
     integrity_sample_tensors: int = 8   # tensors per checked step whose update is recomputed in float64 (0: off)
     integrity_sample_size: int = 64     # elements per sampled tensor
-    replica_check_every: int = 100  # data-parallel replica checksum cadence (0: off)
+    replica_check_every: int = 100  # data-parallel replica check cadence (0: off)
+    replica_checksum: bool = True  # the replica check also compares an exact checksum of every element's bits,
+                                   # not only per-tensor sums (guard.py, replica_fingerprint)
+    strict_restore: bool | None = None  # restore() refuses an incomplete or unverified restore and keeps the
+                                   # incident open; None: strict in enforce mode only
     heartbeat_every: int = 100     # telemetry flushed to the audit log every this many steps
     liveness: bool = True          # distributed: heartbeat thread, stall / dead-rank diagnosis (liveness.py)
     heartbeat_s: float = 10.0      #   heartbeat period
@@ -125,7 +132,10 @@ class Config:
     def from_dict(cls, d: dict) -> "Config":
         d = {k: v for k, v in d.items() if k != "threshold"}
         d.setdefault("mode", "enforce")  # logs written before modes existed were enforcing
+        # options added later take the behaviour of the version that wrote the log, so replay is unchanged
+        d.setdefault("replica_checksum", False)
+        d.setdefault("strict_restore", False)
         d["signals"] = [SignalSpec(**s) for s in d["signals"]]
         d["calibrators"] = {k: Calibrator.from_dict(c) for k, c in d["calibrators"].items()}
-        d["policy"] = PolicyConfig(**d["policy"])
+        d["policy"] = PolicyConfig(**{"require_complete_target": False, **d["policy"]})
         return cls(**d)

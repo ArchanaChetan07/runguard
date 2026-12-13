@@ -39,7 +39,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import Config
-from ..guard import RunGuard, restore_problems
+from ..guard import RestoreError, RunGuard, restore_problems
 from ..policy import Decision
 from ..state import capture_rng, digest, restore_rng, to_cpu
 
@@ -142,7 +142,7 @@ class DeepSpeedGuard:
         return self.guard.plan_recovery()
 
     def load_checkpoint(self, load_dir, tag=None, restore_monitor: bool | None = None, expect_identical: bool = True,
-                        reposition=None, **kw):
+                        reposition=None, strict: bool | None = None, **kw):
         """Load through DeepSpeed (every rank), restore this rank's RNG, verify
         the loaded model / optimizer partition / scheduler / RNG / data position
         against their saved digests and the optimizer fingerprint, close the
@@ -152,7 +152,14 @@ class DeepSpeedGuard:
         restored (a DataLoader draws its base seed from the global RNG when its
         iterator is created). Components not brought back as saved are listed
         in `self.incomplete`. `restore_monitor` (default: only in a fresh
-        process) also restores RunGuard's detector / policy state."""
+        process) also restores RunGuard's detector / policy state.
+
+        Strict (default in enforce mode, as `RunGuard.restore`): a component not
+        brought back as saved, or an optimizer partition that does not match its
+        fingerprint, on any rank, rejects the checkpoint, keeps the incident open and
+        raises `RestoreError` on every rank. DeepSpeed loads before anything can be
+        checked, so the in-memory state is then partly overwritten: load another
+        checkpoint (`plan_recovery()` names it) or stop."""
         e = self.engine
         g = self.guard
         path, client_state = e.load_checkpoint(load_dir, tag=tag, **kw)
@@ -163,8 +170,17 @@ class DeepSpeedGuard:
         if restore_monitor is None:
             restore_monitor = g.monitor.n_steps == 0
         sd = cs.get("runguard")
+        strict = g._strict(strict)
         if restore_monitor and sd is not None:
-            g.load_state_dict(sd)
+            if strict:
+                status, problem, _ = g._state_in_log(sd)
+                probs = g._agree([f"runguard state: {problem}"] if status in ("mismatch", "unrecorded") else [])
+                if probs:
+                    rec = sd.get("checkpoint") or {}
+                    g._reject(rec.get("step", e.global_steps), rec.get("path", str(Path(load_dir) / str(tag))),
+                              "restore refused after loading: " + "; ".join(probs))
+                    raise RestoreError(probs, None, loaded=True)
+            g.load_state_dict(sd, require_logged=strict)
         saved = ((sd or {}).get("checkpoint") or {}).get("components") or {}
         now = self._digests()
         comps = {}
@@ -198,15 +214,26 @@ class DeepSpeedGuard:
             comps["data"] = "NOT SAVED: the data position after the restore is not the original one"
         if cs.get("runguard_rng") and same_world:
             st = to_cpu(cs["runguard_rng"][g.rank])
-            notes = restore_rng(st)
-            comps["rng"] = check("rng", st) + (f" ({'; '.join(notes)})" if notes else "")
+            probs = restore_rng(st)
+            base = check("rng", st)
+            comps["rng"] = (f"PARTIAL ({base}): {'; '.join(probs)}" if probs and expect_identical else
+                            base + (f" ({'; '.join(probs)}; accepted: expect_identical=False)" if probs else ""))
         elif not same_world:
             comps["rng"] = f"NOT restored: saved for {cs.get('runguard_world_size')} ranks, running on {g.world}"
         else:
             comps["rng"] = "NOT SAVED"
         self.incomplete = restore_problems(comps)
-        g.on_resume(e.global_steps, str(Path(load_dir) / str(tag)), expect_identical=expect_identical,
-                    components=comps)
+        rec = (sd or {}).get("checkpoint") or {}
+        fp_check = g._fingerprint_check(rec, g._saved_fingerprint(sd or {}, rec))
+        where = str(Path(load_dir) / str(tag))
+        if strict:
+            probs = g._agree([f"{k}: {comps[k]}" for k in self.incomplete] +
+                             ([] if fp_check.startswith("loaded state matches") else [f"fingerprint: {fp_check}"]))
+            if probs:
+                g._reject(rec.get("step", e.global_steps), rec.get("path", where),
+                          "restore refused after loading: " + "; ".join(probs))
+                raise RestoreError(probs, comps, loaded=True)
+        g.on_resume(e.global_steps, where, expect_identical=expect_identical, components=comps, _check=fp_check)
         self._last_global = e.global_steps
         self._losses = []
         return path, client_state

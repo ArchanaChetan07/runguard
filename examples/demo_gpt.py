@@ -149,7 +149,7 @@ def main():
                 print(f"  no usable checkpoint ({plan['reason']}); stopping")
                 break
             tgt = plan["target"]
-            payload = torch.load(tgt["path"], map_location="cpu", weights_only=False)
+            payload = guard.load_checkpoint(plan)   # checks the bytes it loads; tensors only
             # the operator's fix: restore the schedule / replace the node
             if d.classification == "divergence":
                 lr_mult, _ = 1.0, fixed.add("lr")

@@ -125,6 +125,24 @@ def verify(path) -> VerifyResult:
     return VerifyResult(True, n, prev)
 
 
+def check_anchor(path, seq: int, hash_: str) -> tuple[bool, str]:
+    """Is record `seq` of the log the one an anchor recorded? A hash chain alone shows only
+    that the log is internally consistent: someone able to rewrite the whole file can
+    recompute every hash. An anchor kept elsewhere (each checkpoint stores one; or a head
+    hash copied out of the job) pins every record up to `seq`: matching it means none of
+    them was changed, removed or reordered since, because each hash covers its predecessor."""
+    with open_log(path) as f:
+        for line in f:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            if rec.get("seq") == seq:
+                if rec.get("hash") == hash_:
+                    return True, f"record {seq} matches the anchor: records 0..{seq} are the ones anchored"
+                return False, f"record {seq} does not match the anchor: the log was rewritten up to there"
+    return False, f"the log has no record {seq}: it was truncated, or the anchor is from another log"
+
+
 class AuditLog:
     """Append-only writer. Re-opening an existing log verifies it and continues its chain."""
 

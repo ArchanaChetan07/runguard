@@ -13,7 +13,8 @@ stall timeout 15 s. Scenarios and what must happen:
              checkpoint at 200 passes the pre-flight check, is restored in place, and
              the next 20 losses reproduce the original run (exact or within 1e-3)
   bitflip    rank (W-1) flips an exponent bit of one Adam momentum element after
-             step 150 -> restart at 151 naming rank W-1, on every rank
+             step 150 -> restart at 151 naming rank W-1, on every rank (target: the
+             full-state checkpoint saved at 100; without one, enforce mode stops)
   gradient   rank (W-1) adds 1e-3 to one gradient after the all-reduce at step 150
              -> its replica differs -> restart at 150 (a replica-check step) naming W-1
   dead       rank (W-1) exits at step 100 -> every survivor reports it unresponsive
@@ -133,15 +134,17 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None):
                 res["plan_ok"] = bool(plan["ok"])
                 if not plan["ok"]:
                     break
-                payload = torch.load(plan["target"]["path"], map_location="cpu", weights_only=False)
-                r = guard.restore(payload)        # the faulty node is "replaced": no new bit flip
+                payload = guard.load_checkpoint(plan)   # the bytes checked are the bytes loaded
+                r = guard.restore(payload)        # strict: the faulty node is "replaced": no new bit flip
                 gen.set_state(r["data"]["gen"])
                 res["restore"], res["incomplete"] = r["components"], r["incomplete"]
                 step = plan["target"]["step"] + 1
                 continue
             if d.halt:
                 break
-            if (scenario == "clean" and step == 200) or (scenario == "recover" and step == 100):
+            # enforce mode recovers only to complete, hashed checkpoints: every scenario that
+            # expects a recovery decision saves one
+            if (scenario == "clean" and step == 200) or (scenario in ("recover", "bitflip", "gradient") and step == 100):
                 path = out / f"ckpt{step}.pt"
                 payload = guard.capture(step, path, data_state={"gen": gen.get_state()})
                 if rank == 0:
@@ -151,7 +154,7 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None):
             if scenario == "clean" and step == 260 and "restore" not in res:
                 # an operator-initiated rollback to 200, through the controlled path
                 rec = guard.monitor.checkpoints[-1]
-                payload = torch.load(rec["path"], map_location="cpu", weights_only=False)
+                payload = guard.load_checkpoint(rec)
                 r = guard.restore(payload)
                 gen.set_state(r["data"]["gen"])
                 res["restore"] = r["components"]

@@ -78,6 +78,17 @@ import torch
 
 ADAM_FAMILY = {"Adam", "AdamW", "NAdam", "RAdam", "Adamax", "FusedAdam", "DeepSpeedCPUAdam", "FusedLamb",
                "FusedAdamW", "ZenFlowCPUAdam"}
+
+# What a clean integrity result means, by optimizer (AdamIntegrity.level). Reported with every result:
+# a clean result at a weaker level is not the same claim as at a stronger one.
+LEVELS = {
+    "update_recomputed": "between-step exact checks, in-step moment-sum identities, and the Adam / AdamW update "
+                         "recomputed in float64 on sampled elements (sampled: see coverage)",
+    "moment_sums": "between-step exact checks and in-step moment-sum identities; the parameter update itself "
+                   "is not recomputed",
+    "between_steps": "between-step exact checks only: nothing verifies what the optimizer step computed "
+                     "(optimizer without a known update rule)",
+}
 NONNEG = {"exp_avg_sq", "max_exp_avg_sq", "exp_inf"}   # sum = L1 norm: no signed-sum kernel needed
 BIG = 1 << 16   # tensors at least this large get their own signed-sum kernel; smaller ones are batched
 
@@ -237,6 +248,11 @@ class AdamIntegrity:
         self.sample_tensors, self.sample_size, self.seed = sample_tensors, sample_size, seed
         self._gens: dict = {}           # device -> private torch.Generator for the samples
         self.sampled_elements = 0
+        self.sampled_tensors = 0        # tensor recomputations that ran, in total
+        self.sample_picks = 0           # tensors picked for recomputation (a pick can be skipped)
+        self.recomputed_steps = 0       # checked steps on which at least one sampled tensor was recomputed
+        self.moment_checks = 0          # tensor checks of the in-step moment-sum identities that ran
+        self.n_candidates = 0           # tensors with a gradient at the last sampled step (N)
         self.last_sampled: list = []
         self._queue: list = []          # param ids still to sample in this cycle
         self.cycles = 0
@@ -244,6 +260,38 @@ class AdamIntegrity:
                        optimizer.register_step_post_hook(self._post_hook)]
         if hasattr(optimizer, "register_load_state_dict_post_hook"):
             self._hooks.append(optimizer.register_load_state_dict_post_hook(lambda opt: self.reset()))
+
+    # -- what a result covers ------------------------------------------------------
+    @property
+    def level(self) -> str:
+        """What the checks cover: chosen from the optimizer's class and the sample sizes,
+        then lowered to what actually ran. An optimizer named like Adam that keeps its
+        state under other keys (bitsandbytes' state1 / state2) gets neither the sampled
+        recomputation nor the moment-sum identities, and is reported as such."""
+        ran = self.checked_steps > 0
+        if self.update_rule is not None and self.sample_tensors > 0 and self.sample_size > 0 and \
+                not (ran and self.sample_picks and not self.sampled_tensors):
+            return "update_recomputed"
+        if self.in_step_supported and not (ran and not self.moment_checks):
+            return "moment_sums"
+        return "between_steps"
+
+    def coverage(self) -> dict:
+        """What the integrity checks cover so far: the level, and for the sampled
+        recomputation the sample sizes and detection probabilities (docs/sampling.md)."""
+        out = {"level": self.level, "what": LEVELS[self.level], "every": self.k,
+               "checked_steps": self.checked_steps}
+        n, k = self.n_candidates, min(self.sample_tensors, self.n_candidates)
+        if self.level == "update_recomputed" and n and k:
+            cycle = math.ceil(n / k)
+            out.update({
+                "tensors_with_grad": n, "tensors_per_check": k, "elements_per_tensor": self.sample_size,
+                "tensors_recomputed": self.sampled_tensors, "elements_recomputed": self.sampled_elements,
+                "picks_skipped": self.sample_picks - self.sampled_tensors, "recomputed_steps": self.recomputed_steps,
+                "p_detect_one_step_whole_tensor": k / n,
+                "p_detect_one_step": "(k / N) * (1 - (1 - f)^s): a fault in one step on a fraction f of one tensor",
+                "persistent_fault_within_recomputed_steps": 2 * cycle - 1})
+        return out
 
     # -- bookkeeping -----------------------------------------------------------
     def reset(self) -> None:
@@ -323,12 +371,13 @@ class AdamIntegrity:
 
     def _sample_pre(self, opt, inv_scale):
         """Pre-step values of theta, g, m, v (, max v) at random elements of a few tensors."""
-        if self.update_rule is None or self.sample_tensors <= 0:
+        if self.update_rule is None or self.sample_tensors <= 0 or self.sample_size <= 0:
             return None
         cand = [(p, g) for g in opt.param_groups for p in g["params"]
                 if p.grad is not None and not p.grad.is_sparse and p.numel() > 0]
         if not cand:
             return None
+        self.n_candidates = len(cand)
         # shuffled round-robin: every tensor is recomputed exactly once per cycle of
         # ceil(N / sample_tensors) checked steps, in a fresh random order each cycle. A fault
         # confined to one step and one tensor is caught with probability sample_tensors / N;
@@ -349,6 +398,7 @@ class AdamIntegrity:
             self.cycles += 1
         self._queue = deferred + self._queue
         self.last_sampled = [cand[i][0] for i in pick]   # which tensors this step's recomputation covers
+        self.sample_picks += len(pick)
         out = []
         with torch.no_grad():
             for i in pick:
@@ -538,6 +588,7 @@ class AdamIntegrity:
                 if self.nonfinite_grad_steps[-1:] != [n]:
                     self.nonfinite_grad_steps.append(n)
                 continue
+            self.moment_checks += 1
             dt = ost["exp_avg"].dtype if "exp_avg" in ost else torch.float32
             rt = max(self.rtol, 64 * torch.finfo(dt).eps)
             mS, mA = q.get(("exp_avg", "S"), 0.0), q.get(("exp_avg", "A"), 0.0)
@@ -562,83 +613,98 @@ class AdamIntegrity:
                 st["vsum"] += obs_v
 
     def _check_samples(self, n: int, pre_samples, post_samples, pre: dict, post: dict, st: dict) -> None:
-        """Recompute the Adam / AdamW update in float64 at the sampled elements."""
+        """Recompute the Adam / AdamW update in float64 at the sampled elements. A pick
+        that cannot be recomputed (the optimizer skipped the tensor, a non-finite value,
+        state under unknown keys) is not counted and keeps its turn in the cycle."""
+        done = 0
         for (p, group, idx, rows, hp), post_item in zip(pre_samples, post_samples):
-            if post_item is None:
+            if not self._recompute(n, p, idx, rows, hp, post_item, pre, post, st):
+                if id(p) not in self._queue:
+                    self._queue.append(id(p))       # popped first at the next sampled step
                 continue
-            post_rows, gstep = post_item
-            e, q = post.get(id(p)), pre.get(id(p))
-            ost = self.opt.state[p] if p in self.opt.state else {}
-            if "step" in ost and e is not None and q is not None:
-                t = e.get("step")
-                if t is None or t != q.get("step", 0.0) + 1:
-                    continue  # the optimizer skipped this tensor (e.g. AMP overflow)
-            elif gstep is not None:
-                t = gstep  # DeepSpeed FusedAdam keeps the step per group
-            else:
-                continue
-            th, g, m, v, mx = rows.cpu().numpy()
-            th2, m2, v2, mx2 = post_rows.cpu().numpy()
-            if not (math.isfinite(g.sum()) and math.isfinite(th.sum())):
-                continue
-            b1, b2 = hp["betas"]
-            lr, eps = hp["lr"], hp["eps"] if hp["eps"] is not None else 1e-8
-            wd = hp["weight_decay"] or 0.0
-            coupled = hp["coupled"]
-            if coupled is None or lr is None:
-                continue
-            decoupled = wd if coupled == 0.0 else 0.0
-            if hp["maximize"]:
-                g = -g
-            gmag = np.abs(g)
-            if coupled:
-                # torch forms g + wd theta in the state dtype first: its rounding scales with
-                # |g| + |wd theta|, not with the (possibly cancelling) sum
-                gmag = gmag + np.abs(coupled * th)
-                g = g + coupled * th
-            dt = p.dtype if p.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64) else torch.float32
-            sdt = ost["exp_avg"].dtype if "exp_avg" in ost else dt
-            ep, es = torch.finfo(dt).eps, torch.finfo(sdt).eps
-            bc = True if hp["bias_correction"] is None else bool(hp["bias_correction"])
-            vv = v2
-            if hp["amsgrad"]:
-                mx_exp = np.maximum(mx, v2)
-                bad = np.abs(mx2 - mx_exp) > 8 * es * mx_exp + 1e-30
+            done += 1
+            self.sampled_tensors += 1
+            self.sampled_elements += idx.numel()
+        if done:
+            self.recomputed_steps += 1
+
+    def _recompute(self, n, p, idx, rows, hp, post_item, pre, post, st) -> bool:
+        """One sampled tensor; False if it could not be recomputed."""
+        if post_item is None:
+            return False
+        post_rows, gstep = post_item
+        e, q = post.get(id(p)), pre.get(id(p))
+        ost = self.opt.state[p] if p in self.opt.state else {}
+        if "step" in ost and e is not None and q is not None:
+            t = e.get("step")
+            if t is None or t != q.get("step", 0.0) + 1:
+                return False  # the optimizer skipped this tensor (e.g. AMP overflow)
+        elif gstep is not None:
+            t = gstep  # DeepSpeed FusedAdam keeps the step per group
+        else:
+            return False
+        th, g, m, v, mx = rows.cpu().numpy()
+        th2, m2, v2, mx2 = post_rows.cpu().numpy()
+        if not (math.isfinite(g.sum()) and math.isfinite(th.sum())):
+            return False
+        b1, b2 = hp["betas"]
+        lr, eps = hp["lr"], hp["eps"] if hp["eps"] is not None else 1e-8
+        wd = hp["weight_decay"] or 0.0
+        coupled = hp["coupled"]
+        if coupled is None or lr is None:
+            return False
+        decoupled = wd if coupled == 0.0 else 0.0
+        if hp["maximize"]:
+            g = -g
+        gmag = np.abs(g)
+        if coupled:
+            # torch forms g + wd theta in the state dtype first: its rounding scales with
+            # |g| + |wd theta|, not with the (possibly cancelling) sum
+            gmag = gmag + np.abs(coupled * th)
+            g = g + coupled * th
+        dt = p.dtype if p.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64) else torch.float32
+        sdt = ost["exp_avg"].dtype if "exp_avg" in ost else dt
+        ep, es = torch.finfo(dt).eps, torch.finfo(sdt).eps
+        bc = True if hp["bias_correction"] is None else bool(hp["bias_correction"])
+        vv = v2
+        if hp["amsgrad"]:
+            mx_exp = np.maximum(mx, v2)
+            bad = np.abs(mx2 - mx_exp) > 8 * es * mx_exp + 1e-30
+            if bad.any():
+                j = int(np.argmax(bad))
+                self._violate(Violation(n, "in_step_update_sample", f"{self.name(p)}.max_exp_avg_sq[{int(idx[j])}]",
+                                        float(mx_exp[j]), float(mx2[j]), float(8 * es * mx_exp[j]), self.rank), st)
+                return False
+            vv = mx2
+        failure = None
+        for c1, c2 in _coefficients(b1, b2):   # a correct step matches one set of coefficients entirely
+            m_exp = c1 * m + (1 - c1) * g
+            v_exp = c2 * v + (1 - c2) * g * g
+            tol_m = 8 * es * (np.abs(c1 * m) + (1 - c1) * gmag) + 1e-30
+            tol_v = 8 * es * (c2 * v + (1 - c2) * gmag * gmag) + 1e-30
+            bc1 = 1 - c1 ** t if bc else 1.0
+            bc2 = 1 - c2 ** t if bc else 1.0
+            denom = np.sqrt(vv) / math.sqrt(bc2) + eps
+            delta = (lr / bc1) * m2 / denom
+            th_exp = th * (1 - lr * decoupled) - delta
+            tol_t = 16 * ep * (np.abs(th) + np.abs(delta)) + 16 * es * np.abs(delta) + 1e-30
+            bad_here = None
+            for name, obs, exp, tol in (("exp_avg", m2, m_exp, tol_m), ("exp_avg_sq", v2, v_exp, tol_v),
+                                        ("param", th2, th_exp, tol_t)):
+                err = np.abs(obs - exp)
+                bad = ~(err <= tol)
                 if bad.any():
-                    j = int(np.argmax(bad))
-                    self._violate(Violation(n, "in_step_update_sample", f"{self.name(p)}.max_exp_avg_sq[{int(idx[j])}]",
-                                            float(mx_exp[j]), float(mx2[j]), float(8 * es * mx_exp[j]), self.rank), st)
-                    continue
-                vv = mx2
-            failure = None
-            for c1, c2 in _coefficients(b1, b2):   # a correct step matches one set of coefficients entirely
-                m_exp = c1 * m + (1 - c1) * g
-                v_exp = c2 * v + (1 - c2) * g * g
-                tol_m = 8 * es * (np.abs(c1 * m) + (1 - c1) * gmag) + 1e-30
-                tol_v = 8 * es * (c2 * v + (1 - c2) * gmag * gmag) + 1e-30
-                bc1 = 1 - c1 ** t if bc else 1.0
-                bc2 = 1 - c2 ** t if bc else 1.0
-                denom = np.sqrt(vv) / math.sqrt(bc2) + eps
-                delta = (lr / bc1) * m2 / denom
-                th_exp = th * (1 - lr * decoupled) - delta
-                tol_t = 16 * ep * (np.abs(th) + np.abs(delta)) + 16 * es * np.abs(delta) + 1e-30
-                bad_here = None
-                for name, obs, exp, tol in (("exp_avg", m2, m_exp, tol_m), ("exp_avg_sq", v2, v_exp, tol_v),
-                                            ("param", th2, th_exp, tol_t)):
-                    err = np.abs(obs - exp)
-                    bad = ~(err <= tol)
-                    if bad.any():
-                        j = int(np.argmax(np.where(bad, err / tol, -1.0)))
-                        bad_here = Violation(n, "in_step_update_sample", f"{self.name(p)}.{name}[{int(idx[j])}]",
-                                             float(exp[j]), float(obs[j]), float(tol[j]), self.rank)
-                        break
-                if bad_here is None:
-                    failure = None
+                    j = int(np.argmax(np.where(bad, err / tol, -1.0)))
+                    bad_here = Violation(n, "in_step_update_sample", f"{self.name(p)}.{name}[{int(idx[j])}]",
+                                         float(exp[j]), float(obs[j]), float(tol[j]), self.rank)
                     break
-                failure = failure or bad_here   # report it against the float64 coefficients
-            if failure is not None:
-                self._violate(failure, st)
-            self.sampled_elements += len(th)
+            if bad_here is None:
+                failure = None
+                break
+            failure = failure or bad_here   # report it against the float64 coefficients
+        if failure is not None:
+            self._violate(failure, st)
+        return True
 
     def check_idle(self) -> int:
         """A training step ran without an optimizer step (AMP skipped it on

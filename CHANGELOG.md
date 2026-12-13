@@ -2,11 +2,74 @@
 
 ## Unreleased
 
+Changes from an external code review. RunGuard offers strong failure detection and recovery
+planning; it is not a fully autonomous distributed fault-tolerance system, and the docs now say so.
+
+- **Enforce mode recovers only to complete, hashed checkpoints** (`PolicyConfig.require_complete_target`,
+  default on). A checkpoint without full training state (`capture()`) or without a file hash
+  (`checkpoint_saved()`) is no longer a rollback or restart target; with none left the decision is
+  `stop`. Behaviour change: loops that registered in-memory checkpoints with `on_checkpoint()` in
+  enforce mode now stop instead of rolling back to them.
+- **Strict restore** (default in enforce mode; `strict=` or `Config.strict_restore`). `restore()` and
+  `DeepSpeedGuard.load_checkpoint()` refuse a missing component, a digest mismatch, another world size,
+  a CUDA RNG saved for another device count, a component not restored as saved, or an optimizer
+  fingerprint mismatch, on every rank together. The checkpoint is rejected and logged, the incident
+  stays open and is re-targeted, and `RestoreError` is raised. A partial CUDA RNG restore is a
+  problem, never a match (`state.cuda_rng_mismatch`).
+- **`load_checkpoint()`** reads a checkpoint file once, checks the bytes against the hash recorded at
+  save, and unpickles those bytes, `weights_only` by default. A file changed between the pre-flight
+  and the load is refused.
+- **RunGuard's own state** in a checkpoint is unpickled through an exact allowlist of its classes
+  (top-level names only: protocol-4 dotted names could otherwise reach any class), and its SHA-256
+  must match the one the audit log recorded for that checkpoint. State the log has no record of is
+  refused in strict mode (`load_state_dict(require_logged=)`), and logged as `unrecorded` otherwise.
+- **Restarts belong to a supervisor:** `exit_for_restart()` closes the audit log and exits with code
+  75 (`EXIT_RESTART`) for torchrun / Slurm / Kubernetes to restart the job; `resume_plan()` tells the
+  restarted process what to resume from, read from the audit log (a recovery the last process
+  decided is honoured, a stop stays a stop).
+- **Fixed:** after an in-process rollback, checkpoints of the abandoned trajectory stayed registered;
+  when the run saved over the same file, `plan_recovery()` could loop forever (pre-flight failed on
+  the stale record, the rejection marked the new one). They are now dropped at the restore, and the
+  plan loop is bounded.
+- **Integrity levels follow what ran:** a level is lowered when its checks could not run (an
+  optimizer named like Adam with state under other keys, `integrity_sample_size=0`). Sampled picks
+  that could not be recomputed (AMP-skipped steps) are no longer counted as recomputations and keep
+  their turn; the persistent-fault bound is stated in steps whose sample was recomputed
+  (`persistent_fault_within_recomputed_steps`). The report states per-checked-step probabilities
+  and divides by `integrity_every` for a fault at a random step; its Method text follows the level.
+- **Replica checks** compare a float64 sum and two exact position-weighted checksums (mod 2^31 - 1,
+  over each element's raw bits in 16-bit limbs, independent weights and chunk multipliers per
+  checksum) per tensor: a change within one limb of one element (any bit flip) is always caught,
+  other changes such as a compensating or swapped pair escape with probability about 2^-62. The
+  weight table lives on the CPU and is copied to the device only for the check, and the float64
+  sum is taken chunk by chunk: about 52 MiB of temporaries for 160 MiB of parameters, none kept
+  (measured on a T1000). A mismatch writes a `replica_mismatch` record naming ranks and tensors.
+  `replica_checksum=False` restores sum-only checks.
+- **Integrity coverage is reported:** the integrity level (`update_recomputed`, `moment_sums`,
+  `between_steps`) and the sampled check's coverage (tensors and elements recomputed, one-step
+  detection probability, persistent-fault bound) in the header, every checkpoint record, the close
+  record and the report. Tested clean with SGD momentum, Adafactor, a Lion implementation, NAdam and
+  AdamW with two parameter groups.
+- **Audit anchors:** each checkpoint stores the log's head; `runguard verify` prints the head and
+  checks `--anchor SEQ:HASH` or `--anchor CHECKPOINT`, which detects a log rewritten whole.
+- **Metrics:** `wasted_gpu_hours` / `wasted_usd` renamed `est_gpu_hours` / `est_usd`, defined and
+  labelled as estimates (steps x median step time x GPUs), not measured utilisation.
+- **Detector claims:** the false-alarm bound is stated as a theorem whose premise (valid e-values:
+  exchangeable residuals, an estimated calibrator, overlapping windows) a training run need not
+  meet; measured rates are given per million steps and per hour; drift tests and baseline
+  comparisons are listed as not yet done.
+- **Tests:** 4 ranks over gloo; strict refusals before and after loading; a file changed after the
+  pre-flight; malicious pickles; monitor-hash mismatch; replica checksums per dtype; every
+  optimizer level; `exit_for_restart` exit code and log; anchors against a rewritten log; restarted
+  processes.
+- **Replay compatibility:** logs written before these options replay with the old behaviour
+  (`Config.from_dict` defaults them off); all 71 published logs verify and replay unchanged.
+
 - **Packaging:** distribution name `runguard-train`; SPDX license metadata, classifiers and project
   links; a GitHub Actions workflow publishes each GitHub release to PyPI through Trusted Publishing,
   after `twine check` and a check that the tag matches the version.
 - **`runguard metrics`:** per incident, the decision latency, steps discarded, recovery time and
-  wasted GPU-hours (optionally in dollars); crash restarts and the work they redid; every event that
+  estimated GPU-hours (optionally in dollars); crash restarts and the work they redid; every event that
   needed a person or the scheduler. Computed from the audit log alone, with stated definitions, for
   pilots (`src/runguard/metrics.py`).
 - **Docs:** `docs/architecture.md` (components, per-step data flow, incident state machine,

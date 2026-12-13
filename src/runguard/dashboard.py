@@ -301,7 +301,9 @@ def render(c: dict, refresh: float | None = None, generated: str | None = None) 
               f"at step {_fmt(c['at'])}" + (f"; {rerun:,} re-run after restores" if rerun else "")),
         _tile("Incidents", str(len(inc)),
               f"{len(acted)} needing rollback, restart or stop" if inc else "none opened"),
-        _tile("Integrity violations", str(viol), f"{checked:,} steps checked"),
+        _tile("Integrity violations", str(viol), f"{checked:,} steps checked" + {
+            "update_recomputed": "; update recomputed on samples", "moment_sums": "; moment sums, update not recomputed",
+            "between_steps": "; between steps only"}.get((hdr.get("integrity") or {}).get("level"), "")),
         _tile("Checkpoints verified", f"{n_ver} of {n_ck}" if n_ck else "–",
               f"{len(c['rejected'])} rejected at restore" if c["rejected"] else
               ("none recorded" if not n_ck else "each matched the integrity-checked state" if n_ver == n_ck

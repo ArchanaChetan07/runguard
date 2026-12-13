@@ -1,6 +1,6 @@
 """runguard verify | replay | report | status | dashboard | metrics <audit.jsonl | audit.jsonl.gz>
 
-  verify   check the hash chain (exit 1 if broken)
+  verify   check the hash chain (exit 1 if broken); --anchor checks it against a hash kept elsewhere
   replay   re-run the decision policy on the logged inputs; exit 1 unless it
            reproduces every logged decision
   report   (re)write the Markdown recovery report (+ PNG if matplotlib)
@@ -10,7 +10,7 @@
            incidents, restores and checkpoints, and every table (--watch N: rewrite
            every N seconds until the run closes)
   metrics  what each incident cost (decision latency, discarded steps, recovery time,
-           wasted GPU-hours) and every event that needed a person (runguard/metrics.py)
+           estimated GPU-hours) and every event that needed a person (runguard/metrics.py)
 """
 
 from __future__ import annotations
@@ -19,16 +19,40 @@ import argparse
 import sys
 from pathlib import Path
 
-from .audit import latest_step, read, replay, verify
+from .audit import check_anchor, latest_step, read, replay, verify
+
+
+def _anchor(spec: str) -> tuple[int, str]:
+    """SEQ:HASH, or a checkpoint file whose RunGuard state holds the anchor."""
+    seq, sep, h = spec.partition(":")
+    if sep and seq.isdigit() and len(h) == 64:
+        return int(seq), h
+    from pathlib import Path
+
+    from .guard import _torch_load_weights_only
+    payload = _torch_load_weights_only(Path(spec).read_bytes(), "cpu")
+    anchor = (payload.get("runguard") or {}).get("audit_anchor")
+    if not anchor:
+        raise ValueError(f"{spec}: no audit anchor in this checkpoint (saved before RunGuard stored one?)")
+    return int(anchor["seq"]), anchor["hash"]
 
 
 def _verify(a) -> int:
     v = verify(a.log)
-    if v.ok:
-        print(f"OK: {v.records} records, hash chain intact, head {v.head}")
-        return 0
-    print(f"BROKEN: {v.error}", file=sys.stderr)
-    return 1
+    if not v.ok:
+        print(f"BROKEN: {v.error}", file=sys.stderr)
+        return 1
+    print(f"OK: {v.records} records, hash chain intact, head {v.records - 1}:{v.head}")
+    failed = False
+    for spec in a.anchor or []:
+        seq, h = _anchor(spec)
+        ok, why = check_anchor(a.log, seq, h)
+        print(("anchor OK: " if ok else "ANCHOR MISMATCH: ") + why, file=sys.stdout if ok else sys.stderr)
+        failed |= not ok
+    if not a.anchor:
+        print("(the chain shows the log is consistent, not that it was never rewritten whole: keep the head "
+              "elsewhere and check it later with --anchor SEQ:HASH, or --anchor CHECKPOINT)")
+    return 1 if failed else 0
 
 
 def _replay(a) -> int:
@@ -107,10 +131,16 @@ def _metrics(a) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="runguard", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    from runguard import __version__
+    ap.add_argument("--version", action="version", version=f"runguard {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, fn in (("verify", _verify), ("replay", _replay), ("status", _status)):
         p = sub.add_parser(name)
         p.add_argument("log")
+        if name == "verify":
+            p.add_argument("--anchor", action="append", metavar="SEQ:HASH | CHECKPOINT",
+                           help="also check the log against an anchor kept outside it: a head printed earlier, "
+                                "or a checkpoint file (each stores the log's hash when it was saved)")
         p.set_defaults(fn=fn)
     p = sub.add_parser("report")
     p.add_argument("log")
@@ -126,7 +156,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("metrics")
     p.add_argument("log")
     p.add_argument("--gpus", type=int, default=None, help="GPUs the run used (default: its world size)")
-    p.add_argument("--usd-per-gpu-hour", type=float, default=None, help="price, to report the wasted cost")
+    p.add_argument("--usd-per-gpu-hour", type=float, default=None, help="price, to report the estimated cost of the lost GPU time")
     p.add_argument("--json", default=None, metavar="FILE", help="also write every metric and definition as JSON")
     p.set_defaults(fn=_metrics)
     a = ap.parse_args(argv)

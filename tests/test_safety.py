@@ -25,7 +25,7 @@ def feed(mon, xs, start=0, per_step=None):
 
 def ckpts(mon, steps):
     for s in steps:
-        mon.checkpoint({"step": s, "path": f"ckpt/{s}", "sha256": "x", "verified": True})
+        mon.checkpoint({"step": s, "path": f"ckpt/{s}", "sha256": "x", "verified": True, "complete": True, "file": {"exists": True}})
 
 
 # -- shadow mode ---------------------------------------------------------------------------
@@ -299,8 +299,10 @@ def test_restore_without_a_saved_component_is_flagged_incomplete(tmp_path):
     r = Run(tmp_path)
     r.train(0, 1000, blowup_at=520)
     plan = r.guard.plan_recovery()
-    out = r.guard.restore(torch.load(plan["target"]["path"], weights_only=False))   # scheduler not given
+    out = r.guard.restore(torch.load(plan["target"]["path"], weights_only=False),   # scheduler not given
+                          strict=False)
     assert out["incomplete"] == ["scheduler"], out["components"]
+    assert not out["verified"] and not out["strict"]
     r.guard.close(report=False)
     rec = [x for x in read(tmp_path / "a.jsonl") if x["kind"] == "resume"][-1]
     assert rec["data"]["incomplete"] == ["scheduler"]

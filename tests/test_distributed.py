@@ -32,6 +32,7 @@ def _worker(rank, world, port, out_dir, scenario):
     ddp = torch.nn.parallel.DistributedDataParallel(model)
     opt = torch.optim.AdamW(ddp.parameters(), lr=3e-3)
     cfg = Config.small_run(burn_in=200, stats_every=5, replica_check_every=50, mode="enforce")
+    cfg.policy.require_complete_target = False   # checkpoints kept in memory (on_checkpoint only)
     guard = RunGuard(model, opt, cfg, audit_path=Path(out_dir) / "audit.jsonl")
     w = torch.randn(16, 1, generator=torch.Generator().manual_seed(7))
     gen = torch.Generator().manual_seed(100 + rank)  # each rank its own data
@@ -42,7 +43,7 @@ def _worker(rank, world, port, out_dir, scenario):
         loss = torch.nn.functional.mse_loss(ddp(x), y)
         opt.zero_grad()
         loss.backward()
-        if scenario == "replica" and rank == 1 and step == 250:
+        if scenario == "replica" and rank == world - 1 and step == 250:
             # silent corruption after the all-reduce, on one rank only: that rank's
             # Adam update is self-consistent, so only the replica check can see it
             list(model.parameters())[0].grad.add_(1e-3)
@@ -56,9 +57,9 @@ def _worker(rank, world, port, out_dir, scenario):
     dist.destroy_process_group()
 
 
-def _run(tmp_path, scenario):
-    mp.spawn(_worker, args=(2, _free_port(), str(tmp_path), scenario), nprocs=2, join=True)
-    return [json.loads((tmp_path / f"rank{r}.json").read_text()) for r in range(2)]
+def _run(tmp_path, scenario, world=2):
+    mp.spawn(_worker, args=(world, _free_port(), str(tmp_path), scenario), nprocs=world, join=True)
+    return [json.loads((tmp_path / f"rank{r}.json").read_text()) for r in range(world)]
 
 
 @pytest.mark.skipif(not dist.is_available(), reason="torch.distributed unavailable")
@@ -81,3 +82,17 @@ def test_replica_divergence_names_the_rank(tmp_path):
     last = a0[-1]
     assert last[0] == 250 and last[1] == "restart"  # 250 is a replica-check step (every 50) and last[3] == "replica_inconsistency" and last[4] == [1]
     assert replay(read(tmp_path / "audit.jsonl")).ok
+
+
+@pytest.mark.skipif(not dist.is_available(), reason="torch.distributed unavailable")
+def test_four_ranks_agree_and_the_corrupted_replica_is_named(tmp_path):
+    from runguard.audit import read, replay, verify
+    runs = _run(tmp_path, "replica", world=4)
+    assert all(r == runs[0] for r in runs)            # every rank reached the same decisions
+    last = runs[0][-1]
+    assert last[0] == 250 and last[1] == "restart" and last[3] == "replica_inconsistency" and last[4] == [3]
+    log = tmp_path / "audit.jsonl"
+    assert verify(log).ok and replay(read(log)).ok
+    (mm,) = [r["data"] for r in read(log) if r["kind"] == "replica_mismatch"]
+    assert list(mm["ranks"]) == ["3"] and mm["ranks"]["3"]["tensors"] == ["0.weight"]
+    assert mm["ranks"]["3"]["checksum_differs"] and mm["tensors_checked"] == 4

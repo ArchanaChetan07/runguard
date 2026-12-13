@@ -215,21 +215,34 @@ class Monitor:
             c["file"] = info
 
     def reject_checkpoint(self, step: int, path: str, reason: str) -> None:
-        """A pre-flight check failed: never use this checkpoint; re-target an open decision."""
-        c = self._find(step, path)
+        """A pre-flight check failed: never use this checkpoint; re-target an open decision.
+        The record rejected is the decision's target itself when it is the one named (two
+        records can share a step and path when a file is saved again)."""
+        inc = self.open
+        tgt = inc.rollback_to if inc is not None else None
+        c = next((c for c in self.checkpoints if c is tgt), None)             if tgt is not None and (tgt["step"], tgt["path"]) == (step, path) else None
+        c = c or self._find(step, path)
         if c is not None:
             c["rejected"] = reason
-        inc = self.open
         if inc is not None and inc.status == "action_required" and inc.rollback_to and \
                 (inc.rollback_to["step"], inc.rollback_to["path"]) == (step, path):
             inc.add_evidence({"kind": "checkpoint_rejected", "checkpoint_step": step, "path": path, "why": reason})
             self._set_target(inc)
 
+    @property
+    def strict_targets(self) -> bool:
+        """Enforce mode recovers only to checkpoints with complete training state and hashed files."""
+        return self.pc.require_complete_target and not self.shadow
+
     def rollback_target(self, before_step: int, require_verified: bool = False) -> dict | None:
         """Latest usable checkpoint at or before `before_step`, preferring verified
-        and complete (all training state captured), then verified, then any."""
+        and complete (all training state captured), then verified, then any. In
+        enforce mode (`require_complete_target`) only complete checkpoints whose
+        files were hashed after saving are usable."""
         ok = [c for c in self.checkpoints if c["step"] <= before_step and c.get("during_incident") is None
               and not c.get("rejected")]
+        if self.strict_targets:
+            ok = [c for c in ok if c.get("complete") is True and (c.get("file") or {}).get("exists")]
         tiers = [[c for c in ok if c.get("verified") and c.get("complete")], [c for c in ok if c.get("verified")]]
         if not require_verified:
             tiers.append(ok)
@@ -259,6 +272,9 @@ class Monitor:
         self.nonfinite_run = 0
         self.last_step = None
         self._collecting = []      # checkpoints of the abandoned trajectory
+        # checkpoints saved after `step` belong to the abandoned trajectory: never a target
+        # again (the run passes those steps anew and may save over the same files)
+        self.checkpoints = [c for c in self.checkpoints if c["step"] <= step]
         if self.repro is not None:  # a check still running when the run was restored again
             self._conclude_repro(interrupted=True)
         self._start_repro(step, rec, inc, expect_identical)
@@ -531,8 +547,14 @@ class Monitor:
         if tgt is None and inc.verified_only:
             tgt = self.rollback_target(before)
         inc.rollback_to = tgt
+        if tgt is None and self.strict_targets and inc.action in ("rollback", "restart"):
+            inc.action = "stop"
+            inc.reason = (f"{inc.reason_core}. Stop: no checkpoint at or before step {before} has complete training "
+                          f"state and hashed files, and enforce mode recovers to nothing less; an operator decides")
+            return
+        level = f": {tgt['integrity_level']}" if tgt and tgt.get("verified") and tgt.get("integrity_level") else ""
         where = (f"roll back to the checkpoint at step {tgt['step']} ({tgt['path']}, "
-                 f"{'verified' if tgt.get('verified') else 'NOT verified'}"
+                 f"{'verified' + level if tgt.get('verified') else 'NOT verified'}"
                  f"{', complete' if tgt.get('complete') else ''})" if tgt else
                  f"no usable checkpoint at or before step {before} is known: restart from the earliest available")
         if inc.action == "restart":

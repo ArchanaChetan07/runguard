@@ -3,9 +3,16 @@ import json
 
 import torch
 
-from runguard import Config, RunGuard
-from runguard import cli
+from runguard import Config, RunGuard, cli
 from runguard.audit import read, replay, verify
+
+
+def inmem(c):
+    """Checkpoints kept in memory, registered with on_checkpoint(): no complete state, no file
+    hash. Enforce mode recovers only to complete, hashed checkpoints (require_complete_target),
+    so these tests, about other things, opt out."""
+    c.policy.require_complete_target = False
+    return c
 
 
 def setup(seed=0):
@@ -22,7 +29,7 @@ def batch(w, gen):
 
 
 def cfg(**kw):
-    return Config.small_run(burn_in=300, stats_every=5, **{"mode": "enforce", **kw})
+    return inmem(Config.small_run(burn_in=300, stats_every=5, **{"mode": "enforce", **kw}))
 
 
 def train(guard, model, opt, w, steps, start=0, gen=None, before_step=None, ckpt_every=200, store=None):

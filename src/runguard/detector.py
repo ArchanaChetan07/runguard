@@ -1,4 +1,4 @@
-"""Streaming anytime-valid anomaly detector for training telemetry.
+"""Streaming e-value anomaly detector for training telemetry.
 
 A step-by-step port of the spikewatch e-detector (batch version:
 spikewatch.evalues / spikewatch.detector); tests pin the two to identical
@@ -15,11 +15,15 @@ independence needed), and a mixture Shiryaev-Roberts statistic
 
     R_t = mean_lambda (R_{t-1}^lambda + 1)(1 - lambda + lambda e_t)
 
-raises an alarm at R_t >= c and restarts. Guarantee (G-rate): under the null
-that the telemetry is in its normal regime, E[# false alarms in T steps] <=
-T / c. With c = W / alpha, at most alpha false alarms are expected per W
-steps, whatever the run length. Only the calibrators' rho values are fitted
-(on stable telemetry, see calibration.py); thresholds come from (W, alpha).
+raises an alarm at R_t >= c and restarts. Theorem (G-rate): if every e_t is a
+valid e-value given the past (E[e_t | F_{t-1}] <= 1), E[# false alarms in T
+steps] <= T / c; with c = W / alpha, at most alpha per W steps. The premise is
+an assumption about the telemetry, not something this code ensures: the
+conformal p-value is uniform only if the residuals are exchangeable (drift,
+schedule changes and data-mixture shifts break it); consecutive p-values share
+their reference window, so validity given the past is approximate; and the
+calibrators' rho values are fitted on other runs (calibration.py). The bound
+is a design target; measured rates are in README.md and docs/false_alarms.md.
 """
 
 from __future__ import annotations

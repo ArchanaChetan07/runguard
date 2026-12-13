@@ -27,7 +27,7 @@ def run(mon, loss, start=0, per_step=None):
 
 def with_ckpts(mon, steps):
     for s in steps:
-        mon.checkpoint({"step": s, "path": f"ckpt/{s}", "sha256": "x", "verified": True})
+        mon.checkpoint({"step": s, "path": f"ckpt/{s}", "sha256": "x", "verified": True, "complete": True, "file": {"exists": True}})
 
 
 def test_stationary_run_has_no_incidents():
@@ -75,9 +75,11 @@ def test_severe_sustained_excursion_is_divergence_without_waiting():
     x[1000:] *= 5.0
     ds = run(mon, x)
     # confirmed over confirm_steps (5) losses, so a single outlier batch is not divergence
-    assert [d.action for d in ds[1000:1005]] == ["watch"] * 4 + ["rollback"]
+    # no checkpoint at all: enforce mode does not recover without a complete, hashed one, so "stop"
+    assert [d.action for d in ds[1000:1005]] == ["watch"] * 4 + ["stop"]
     assert ds[1004].classification == "divergence"
-    assert ds[1004].rollback_to is None and "no usable checkpoint" in ds[1004].reason.lower()
+    assert ds[1004].rollback_to is None and "complete training state" in ds[1004].reason
+    assert "operator decides" in ds[1004].reason
 
 
 def test_isolated_nonfinite_loss_is_transient():
@@ -95,20 +97,21 @@ def test_persistent_nonfinite_is_divergence():
     x = losses(1200)
     x[800:803] = math.inf
     ds = run(mon, x)
-    assert [d.action for d in ds[800:803]] == ["watch", "watch", "rollback"]
+    assert [d.action for d in ds[800:803]] == ["watch", "watch", "stop"]   # no checkpoint: stop
     assert ds[802].classification == "divergence"
 
 
 def test_nonfinite_state_is_divergence():
     mon = Monitor(cfg())
     ds = run(mon, losses(900), per_step={850: {"state_finite": False}})
-    assert ds[850].action == "rollback" and "non-finite" in ds[850].reason
+    assert ds[850].action == "stop" and "non-finite" in ds[850].reason    # no checkpoint: stop
+    assert ds[850].classification == "divergence"
 
 
 def test_integrity_violation_means_restart_on_a_verified_checkpoint():
     mon = Monitor(cfg())
-    mon.checkpoint({"step": 400, "path": "a", "sha256": "x", "verified": True})
-    mon.checkpoint({"step": 600, "path": "b", "sha256": "y", "verified": False})
+    mon.checkpoint({"step": 400, "path": "a", "sha256": "x", "verified": True, "complete": True, "file": {"exists": True}})
+    mon.checkpoint({"step": 600, "path": "b", "sha256": "y", "verified": False, "complete": True, "file": {"exists": True}})
     v = {"step": 700, "check": "in_step_exp_avg", "param": "h.0.w", "expected": 1.0, "observed": 3.0,
          "tolerance": 1e-5, "rank": 3, "error_over_tolerance": 2e5}
     ds = run(mon, losses(800), per_step={700: {"violations": [v], "integrity_checked": True}})

@@ -105,7 +105,11 @@ Step by step (`guard.py`, `step()`):
    `V`, `LMV`, `P2`, `gmax`, `grad_norm`). One `all_reduce` makes the step's inputs global. Under
    ZeRO the partial sums add up; replicated values are averaged.
 4. **Extra collectives, only when needed.** Violations are gathered from every rank only when one
-   rank has any. Replica checksums are gathered every `replica_check_every` steps (default 100).
+   rank has any. Replica fingerprints are gathered every `replica_check_every` steps (default 100):
+   per tensor, a float64 sum and two exact checksums (mod 2^31 − 1, over each element's raw bits
+   split into 16-bit limbs, position-weighted, with independent weights and chunk multipliers per
+   checksum). A change confined to one limb of one element (any single bit flip) always changes
+   both; other changes, such as a compensating or swapped pair, escape with probability about 2^-62. A mismatch writes a `replica_mismatch` record naming ranks and tensors.
 5. **Policy.** The inputs become a `StepInput`, which is serialised to canonical JSON and parsed
    back *before* the policy sees it. The policy therefore sees exactly the bytes the audit log
    stores, and replay is bit-exact. `Monitor.update()` returns a `Decision`.
@@ -197,10 +201,18 @@ the guarantees, the measured detection rates and the blind spots.
 `matches_recorded(fp)` says whether the state now equals the state recorded after the last
 *checked* step. The checkpoint manager uses both (§5).
 
-**Scope.**
+**Scope and levels.**
 - The between-step check works for any optimizer. The in-step checks need a known update rule:
   torch Adam, AdamW, NAdam, RAdam and Adamax (m only); DeepSpeed FusedAdam, DeepSpeedCPUAdam and
   FusedLamb.
+- What a run gets is its **integrity level**, written in the header, in every checkpoint record
+  and in the report: `update_recomputed` (between steps, moment sums, sampled update
+  recomputation: Adam / AdamW), `moment_sums` (no recomputation: NAdam, RAdam, Adamax) or
+  `between_steps` (any other optimizer: SGD, Adafactor, Lion, ...).
+- `coverage()` reports what the sampled check covered: tensors with gradients (N), tensors per
+  check (k), elements per tensor (s), tensor and element recomputations so far, the probability
+  k / N of catching a one-step fault on one whole tensor, and the 2⌈N / k⌉ − 1 checked-step bound
+  for a persistent one. It is logged in the header, with each checkpoint and at close.
 - The gradient is an input. A gradient corrupted before the optimizer step is visible to the
   replica check and the detector, not to these invariants.
 
@@ -208,8 +220,9 @@ the guarantees, the measured detection rates and the blind spots.
 
 RunGuard does not write checkpoints. It builds the payload, records what it contains, hashes the
 files you wrote, and checks everything again before and after a restore. The code is in
-`guard.py` (`capture`, `on_checkpoint`, `checkpoint_saved`, `plan_recovery`, `restore`,
-`on_resume`) and `state.py` (`digest`, `capture_rng`, `restore_rng`).
+`guard.py` (`capture`, `on_checkpoint`, `checkpoint_saved`, `plan_recovery`, `resume_plan`,
+`load_checkpoint`, `restore`, `on_resume`, `exit_for_restart`) and `state.py` (`digest`,
+`capture_rng`, `restore_rng`, `cuda_rng_mismatch`).
 
 **Payload** (`capture()`, called on every rank):
 
@@ -219,7 +232,7 @@ files you wrote, and checks everything again before and after a restore. The cod
 | `rng` | every rank's Python, NumPy, torch CPU and CUDA RNG state (list, by rank) |
 | `data` | every rank's `data_state`: data-loader position, sampler epoch, your generators (list, by rank) |
 | `step`, `world_size`, `extra` | position, the world size it was saved for, anything of yours |
-| `runguard` | `state_dict()`: the pickled `Monitor` with its SHA-256, the checkpoint record, this rank's fingerprint (every rank's under sharding) |
+| `runguard` | `state_dict()`: the pickled `Monitor` with its SHA-256, the checkpoint record, this rank's fingerprint (every rank's under sharding), and `audit_anchor`: the audit log's head (`seq`, `hash`) when the checkpoint was registered |
 
 **Component digests.** `state.digest(obj)` is a SHA-256 over a nested structure: for each tensor,
 its dtype, shape and exact bytes; for each dict, its keys sorted. Every rank's digest of every
@@ -233,12 +246,19 @@ lists what is absent.
 {"step": 2000, "path": "runs/demo/ckpt/step002000.pt",
  "sha256": ["<optimizer fingerprint, rank 0>", "..."],
  "verified": true, "why": "saved state equals the last integrity-checked, violation-free ...",
+ "integrity_level": "update_recomputed",
  "complete": true, "missing": [], "components": {"model": ["<digest per rank>"], "...": []}}
 ```
 
+The `checkpoint` log record wraps it: `{"record": ..., "monitor_sha256": [per rank], "integrity":
+coverage}`. `monitor_sha256` is the SHA-256 of the pickled `Monitor` in the payload, so a restore
+can refuse RunGuard state that is not the state saved with that checkpoint.
+
 `verified` means that, on every rank, the saved optimizer state equals the state the integrity
 checks last confirmed, and that step had no violation. A checkpoint saved after a corruption, or
-on a step that was not checked, is therefore never verified.
+on a step that was not checked, is therefore never verified. It is verified *to the optimizer's
+integrity level* (§4): for an optimizer at `between_steps`, verified means unchanged since the
+last step, not that the step computed the right update.
 
 **File hash** (`checkpoint_saved(path)`, logged as `checkpoint_file`). Rank 0 hashes the file, or
 every file under a checkpoint directory (`hash_path`: SHA-256 per file, combined with the
@@ -246,7 +266,10 @@ relative paths), and records the total bytes and file count.
 
 **Choosing a target** (`Monitor.rollback_target`). The target is the latest checkpoint at or
 before the incident's limit, saved outside any incident and not rejected. Tiers, in order:
-verified and complete; verified; any. Corruption and replica incidents take only verified
+verified and complete; verified; any. In enforce mode (`require_complete_target`, default on)
+only complete checkpoints with a file hash are targets at all; with none, the decision is `stop`.
+Checkpoints saved after the step a run was restored to belong to the abandoned trajectory and are
+dropped (the run passes those steps again, and may save over the same files). Corruption and replica incidents take only verified
 checkpoints before the first violation (or the last consistent replica check), falling back to
 any checkpoint if none is verified. A divergence rollback needs a checkpoint at least
 `rollback_margin` (50) steps before the incident opened.
@@ -256,14 +279,49 @@ re-hashes the target. If the files are missing or their hash differs, the target
 (`checkpoint_rejected`) and the next one is checked, until one passes or none is left (then
 "an operator must decide").
 
+**In a restarted process** (`resume_plan()`, logged as `recovery_plan` with
+`restarted_process: true`). A new process has no open incident. Rank 0 rebuilds the
+checkpoints, their file hashes, rejections and restores from the audit log it continues. If the
+last process decided a rollback or restart and did not restore, its target is honoured (or the
+next earlier checkpoint); a `stop` stays a stop; otherwise the newest usable checkpoint is chosen.
+Candidates get the same pre-flight.
+
+**Loading** (`load_checkpoint()`, single-file checkpoints). The file is read once; those bytes
+are checked against the recorded file hash and then unpickled. A file swapped between the
+pre-flight and the load (a re-pointed symlink, a partial copy) is refused, not loaded. Unpickling
+is `weights_only` (tensors, containers, NumPy arrays and dtypes) unless the caller passes
+`weights_only=False`. A refusal on any rank rejects the checkpoint on every rank. Checkpoint
+directories (DeepSpeed) are loaded by their framework; the pre-flight hash is their check.
+
 **Restore** (`restore()`, then `on_resume()`, logged as `restore` and `resume`):
+0. Strict mode (enforce mode, or `strict=True`): before anything is loaded, refuse a missing
+   component, one the run has but the checkpoint lacks, a digest mismatch with the manifest,
+   another world size, or a CUDA RNG saved for another device count. Every rank's problems are
+   gathered, so all ranks refuse together.
 1. Load each component and recompute its digest after loading: `match`, `MISMATCH`, or
    `NOT SAVED` / `not restored` with the reason.
 2. Reposition the data through `reposition(data_state)` *before* restoring the RNG, because
    creating a `DataLoader` iterator draws from the global RNG.
-3. Restore this rank's RNG, refusing if the world size differs.
-4. Compare the loaded optimizer state with the fingerprint taken at save time, on every rank.
-5. Close the incident that asked for the restore and start the rollback check (§7).
+3. Restore this rank's RNG, refusing if the world size differs. A CUDA RNG that can be restored
+   only in part is reported `PARTIAL`, a problem, never a match.
+4. Compare the loaded optimizer state with the fingerprint taken at save time, on every rank. In
+   strict mode, anything not brought back as saved (steps 1 to 4) refuses the restore here, before
+   RunGuard's own state is loaded or the incident closed.
+5. Load RunGuard's own state, in a new process: its SHA-256 must be one the audit log recorded for
+   this checkpoint (state the log has no record of is refused in strict mode, and loaded with
+   `state_in_log: "unrecorded"` otherwise), and it is unpickled through an exact allowlist: classes
+   defined in RunGuard's own state modules, named without dots, plus NumPy arrays and
+   `collections.deque`. In strict mode the state check runs with the pre-load checks.
+6. Close the incident that asked for the restore and start the rollback check (§7).
+
+A strict refusal rejects the checkpoint (`checkpoint_rejected`), keeps the incident open,
+re-targets it and raises `RestoreError` (`problems`, `components`, `loaded`). After a refusal at
+step 4 the run's state is partly overwritten, so the caller loads the next target or stops.
+
+**Restarts** (`exit_for_restart()`). RunGuard restarts nothing. This writes a `close` record
+with `exit_for_restart: true` and the reason, closes the log and calls `os._exit(75)`, so that an
+external supervisor (torchrun, Slurm, Kubernetes, TorchElastic) restarts the job. `os._exit`
+skips Python cleanup, which can block forever in a process group's destructor after a peer died.
 
 Every component that was saved but did not come back as saved is listed in `incomplete`.
 `DeepSpeedGuard.save_checkpoint` / `load_checkpoint` do the same through DeepSpeed's own
@@ -286,6 +344,7 @@ stateDiagram-v2
     open --> closed: recoverable_spike · transient_nonfinite · benign_fluctuation (continue)
     open --> action_required: corruption / replica → restart · divergence → rollback<br/>(→ stop when the recovery budget is spent)
     action_required --> resolved: resume() after the restore
+    action_required --> action_required: checkpoint rejected (pre-flight, load or strict restore) → next earlier target, or stop
     action_required --> closed: shadow mode, not acted on (not_acted_on · recovered_without_action)
     open --> closed: resume() while undecided (classification interrupted)
     closed --> [*]
@@ -342,14 +401,16 @@ above both.
 
 ## 7. Verification engine
 
-There are five checks, each re-derived from recorded data, never taken on trust:
+There are seven checks, each re-derived from recorded data, never taken on trust:
 
 | Check | Where | Question | On failure |
 |---|---|---|---|
 | hash chain | `audit.verify`, `runguard verify` | was any record edited, inserted, removed or reordered? | exit 1, first bad line |
 | replay | `audit.replay`, `runguard replay` | do the logged inputs, fed to a fresh `Monitor`, produce the logged decisions? | exit 1, first differing decision |
 | pre-flight | `plan_recovery` | are the target checkpoint's files the ones hashed at save time? | target rejected, next one tried |
-| restore | `restore`, `on_resume` | does every loaded component match its saved digest, and the optimizer its saved fingerprint, on every rank? | `incomplete` lists it; the `resume` record says `verified: false` |
+| load | `load_checkpoint` | are the bytes being unpickled the bytes hashed at save time? | checkpoint rejected, `CheckpointError` |
+| restore | `restore`, `on_resume` | does every loaded component match its saved digest, and the optimizer its saved fingerprint, on every rank? | strict: checkpoint rejected, `RestoreError`; otherwise `incomplete` lists it and the `resume` record says `verified: false` |
+| anchor | `audit.check_anchor`, `runguard verify --anchor` | is record `seq` of this log the one a checkpoint (or you) recorded? | exit 1: the log was rewritten from that point |
 | rollback check | `Monitor._repro_*` | do the losses after the restore repeat the original run's? | `rollback_check` verdict `mismatch`, reported |
 
 **Replay.**
@@ -415,17 +476,18 @@ never appended to.
 |---|---|---|
 | `header` | a `RunGuard` starts (again after each new process) | versions, world size, optimizer, mode, the full `Config` (enough to replay), whether this continues an earlier log |
 | `telemetry` | every `heartbeat_every` steps, and before any other record | `steps`: a list of `StepInput` rows: `step`, `loss`, `stats`, `grad_finite`, `state_finite`, `integrity_checked`, `violations`, `replica_checked`, `replica_mismatch` |
+| `replica_mismatch` | a replica check found ranks whose parameters differ from rank 0's | per rank: the tensors, how many, and whether the sum or only the checksums differ; tensors checked |
 | `decision` | the decision's `(action, incident, classification)` changed | the `Decision`: action, reason, incident, classification, `rollback_to`, suspect ranks, `enforced` |
 | `incident` | with each decision change about an incident, and when a restore resolves it | the incident: trigger, frozen baseline, status, classification, steps, peak, evidence, shadow outcome |
-| `checkpoint` | `capture()` / `on_checkpoint()` | `record`: §5 |
+| `checkpoint` | `capture()` / `on_checkpoint()` | `record` (§5), `monitor_sha256` per rank, `integrity` coverage |
 | `checkpoint_file` | `checkpoint_saved()` | file SHA-256, bytes, file count |
-| `checkpoint_rejected` | a pre-flight failed | checkpoint, why |
-| `recovery_plan` | `plan_recovery()` | ok, action, target, per-target checks, `enforced` |
-| `restore` | the monitor was loaded from a checkpoint (new process) | checkpoint, monitor SHA-256, the loss reference for the rollback check |
+| `checkpoint_rejected` | a pre-flight, a load or a strict restore failed | checkpoint, why |
+| `recovery_plan` | `plan_recovery()`, `resume_plan()` | ok, action, target, per-target checks, `enforced`; from `resume_plan()` also `restarted_process` and the pending incident |
+| `restore` | the monitor was loaded from a checkpoint (new process) | checkpoint, monitor SHA-256, whether the log had recorded it (`state_in_log`: recorded / unrecorded / no_log), the loss reference for the rollback check |
 | `resume` | after any restore | component results, fingerprint check per rank, `verified`, resolved incidents, `incomplete` |
 | `rollback_check` | a rollback check concluded | verdict, why, steps compared, worst relative difference, first pairs |
 | `rank_report` | a stall or failure diagnosis: rank 0's own at once; every rank's per-rank file is moved in by the next `RunGuard` on this log (`ingested_from`) | diagnosis, suspects, peers' states, recommendation |
-| `close` | `close()` | steps, alarms, incidents, final action, integrity counts |
+| `close` | `close()`, `exit_for_restart()` | steps, alarms, incidents, final action, integrity counts and coverage; `exit_for_restart`, `exit_code`, `report` when ended for a restart |
 
 **Side files.**
 - `runguard.rank<r>.failures.jsonl`: per-rank liveness reports. They are not chained, because
@@ -433,6 +495,12 @@ never appended to.
   as `rank_report` records.
 - `runguard.report.md` (+ `.png`) and the dashboard HTML: derived from the log alone, and can be
   regenerated at any time.
+
+**Anchors.** A hash chain shows that records were not edited one at a time; a writer can still
+rewrite the whole file and recompute every hash. Each checkpoint stores the head of the log when
+it was registered (`audit_anchor`), and `runguard verify` prints the current head. Compared with
+a head kept elsewhere (`runguard verify LOG --anchor SEQ:HASH` or `--anchor CHECKPOINT`), a
+rewrite is detected from that record on. The anchor is as trustworthy as the place it is kept.
 
 **Not in the log.** No model weights, tensors or checkpoint contents: only hashes, sums and
 scalar statistics. The log does record host names (in rank reports) and file paths, so review it

@@ -8,13 +8,31 @@ checkpoint to return to, and writes everything to a tamper-evident log from whic
 re-derive the decisions. It starts in **shadow mode**: it recommends, and the loop acts on nothing
 until you switch it to enforce.
 
+**What it is, and what it is not.** RunGuard offers strong failure detection and recovery
+planning. It should not be described as a fully autonomous distributed fault-tolerance system:
+
+- *It restarts nothing.* It diagnoses a dead or hung rank, but a process group whose collective is
+  blocked cannot be repaired from inside the job. `guard.exit_for_restart()` closes the audit log
+  and exits with code 75. An external supervisor restarts the job: torchrun `--max-restarts`, Slurm
+  `--requeue`, a Kubernetes Job, TorchElastic. The new process continues the same audit log and
+  asks `guard.resume_plan()` what to resume from.
+- *Recovery is refused rather than approximated.* In enforce mode it recovers only to checkpoints
+  with complete training state and a file hash, and a restore that cannot bring every component
+  back exactly is refused (strict restore, below).
+- *Elastic world sizes are not supported.* A checkpoint saved on N ranks restores on N ranks.
+- *Its detector's false-alarm bound is a theorem about a model of the telemetry, not a property
+  of your run* ([assumptions](#what-the-detector-guarantees-and-what-it-assumes)). Rates are
+  measured, on the runs listed.
+- *Distributed validation is narrow.* One node with 2 GPUs over NCCL, and 2 and 4 ranks over gloo.
+  Multi-node runs are untested.
+
 | Requirement | How RunGuard does it |
 |---|---|
 | Integrates with PyTorch and DeepSpeed | optimizer hooks; `RunGuard(model, optimizer)` or `DeepSpeedGuard(engine)`; DDP and ZeRO 0-2 tested |
-| Detects loss divergence and anomalous gradient behaviour | anytime-valid e-detector over loss, grad norm, per-tensor grad max, Adam update ratio, second-moment staleness, curvature |
-| Detects optimizer-state corruption | Adam invariants inside and between steps, a float64 recomputation of the update at sampled elements, replica checksums across data-parallel ranks; no learned thresholds |
+| Detects loss divergence and anomalous gradient behaviour | e-detector (conformal p-values, mixture Shiryaev-Roberts) over loss, grad norm, per-tensor grad max, Adam update ratio, second-moment staleness, curvature |
+| Detects optimizer-state corruption | exact checks between steps for any optimizer; for Adam also invariants inside the step and a float64 recomputation of the update at sampled elements (coverage reported per run); replica checksums across data-parallel ranks; no learned thresholds |
 | Distinguishes recoverable spikes from divergence | incident tracker: excursion vs. frozen pre-incident baseline; recovery band, patience, sustained-severity and non-finite rules |
-| Recommends rollback, restart or continue | `step()` returns a `Decision` (continue / watch / rollback / restart / stop) with reason, target checkpoint, suspect ranks |
+| Recommends rollback, restart or continue | `step()` returns a `Decision` (continue / watch / rollback / restart / stop) with reason, target checkpoint, suspect ranks; restarting the job is left to its supervisor |
 | Produces an auditable recovery report | hash-chained JSONL audit log + Markdown report; `runguard verify` / `runguard replay` re-check it |
 
 ## Production readiness: status of the five review items
@@ -24,8 +42,8 @@ until you switch it to enforce.
 | 1 | Checkpoint completeness | **Done.** Full-state checkpoints (model, optimizer, scheduler, AMP scaler, every rank's RNG, data position) with per-component SHA-256 digests; file hash + pre-flight before loading; a restore that leaves a saved component out is flagged; the losses after a restore are compared with the original run's. A run that crashes and is restored in a new process ends **bitwise identical** to an uninterrupted run (weights and optimizer state, CPU and CUDA), and leaving out any one component is caught. |
 | 2 | Adam integrity checks | **Done; 0 false violations in 58 configurations on CPU and CUDA with torch 2.6 (11,600 clean steps) and in 32 CUDA configurations with torch 2.11 (6,400).** `v0.1.0` raised false violations with fused Adam on torch ≥ 2.10; `v0.1.1` fixes it. Expected values come from state recorded after the last verified step, never from the state under test. Detection probability of the sampled check measured against theory. Limits below (non-Adam update rules, bf16 weights, sampling). |
 | 3 | False-positive rate | **Measured, not a guarantee.** 18 clean 20,000-step runs, 6 architectures, CPU and CUDA (342,000 monitored steps), from a fresh clone: 2 detector alarms (0.006 per 1000 steps, 95% CI 0.001 to 0.021), both closed as benign without a halt; 0 would-be rollbacks; 0 integrity violations in 360,000 checked steps. On held-out OLMo pretraining the same detector ran *above* target (4.7% of windows). The 0.05 / 1000 steps figure stays a *design target*. |
-| 4 | Distributed GPU testing | **Done on one 2-GPU node.** Dead rank, hung rank, corrupted rank, silent gradient divergence and a full recovery (restart from a checkpoint, train on, identical weights on both ranks) pass over **NCCL on 2 × RTX PRO 4000 Blackwell**, started both by `torch.multiprocessing.spawn` and by `torchrun`, and over gloo on Linux and Windows. DeepSpeed ZeRO 0/1/2 passes on 2 GPUs over NCCL and on CPU. Not tested: more than one node, NVLink, more than 2 ranks over NCCL. |
-| 5 | Recovery safety | **Done.** Shadow mode by default; `watch` never halts; enforce mode re-hashes the target before loading, rejects changed checkpoints, escalates to `stop` after 2 recoveries in 2000 steps, and checks the restored run against the original. |
+| 4 | Distributed GPU testing | **Done on one 2-GPU node.** Dead rank, hung rank, corrupted rank, silent gradient divergence and a full recovery (restart from a checkpoint, train on, identical weights on both ranks) pass over **NCCL on 2 × RTX PRO 4000 Blackwell**, started both by `torch.multiprocessing.spawn` and by `torchrun`, and over gloo on Linux and Windows. DeepSpeed ZeRO 0/1/2 passes on 2 GPUs over NCCL and on CPU. Not tested: more than one node, NVLink, more than 2 ranks over NCCL. Since `v0.1.1`: 4 ranks over gloo (CPU) agree on every decision and name the corrupted replica. |
+| 5 | Recovery safety | **Done.** Shadow mode by default; `watch` never halts; enforce mode re-hashes the target before loading, rejects changed checkpoints, escalates to `stop` after 2 recoveries in 2000 steps, and checks the restored run against the original. Since `v0.1.1` (unreleased): enforce mode recovers only to complete, hashed checkpoints (`stop` otherwise); restores are strict; `load_checkpoint()` unpickles exactly the bytes it checked, tensors only. |
 
 Details and evidence for each are in [Results](#results).
 
@@ -57,7 +75,7 @@ reproduce the published results, install from a clone at the release's tag inste
 ## Quick start (PyTorch)
 
 ```python
-from runguard import Config, RunGuard
+from runguard import CheckpointError, Config, RestoreError, RunGuard
 
 guard = RunGuard(model, optimizer, Config.default(),            # mode="shadow" by default
                  audit_path="runs/exp1/runguard.jsonl")
@@ -70,14 +88,18 @@ while step < total_steps:
     optimizer.step(); scheduler.step(); optimizer.zero_grad()
     d = guard.step(loss, step, grad_norm=gn)
     if d.halt:                                                   # only in enforce mode: rollback / restart / stop
+        if d.action == "restart":                                # suspect hardware: replace the node
+            guard.exit_for_restart()                             # exit 75; your supervisor restarts the job
         plan = guard.plan_recovery()                             # re-hashes the target before anything is loaded
         if d.action == "stop" or not plan["ok"]:
             raise SystemExit(d.reason)                           # an operator decides
-        payload = torch.load(plan["target"]["path"], map_location="cpu", weights_only=False)
-        r = guard.restore(payload, scheduler=scheduler, scaler=scaler,   # every component checked
-                          reposition=batches.load_state_dict)            # data first, then the RNG
-        if r["incomplete"]:
-            print("restore incomplete:", r["incomplete"])        # a saved component was not restored
+        try:
+            payload = guard.load_checkpoint(plan)                # loads the bytes it checked; tensors only
+            r = guard.restore(payload, scheduler=scheduler, scaler=scaler,   # strict in enforce mode
+                              reposition=batches.load_state_dict)            # data first, then the RNG
+        except (CheckpointError, RestoreError):
+            continue                                             # rejected and logged; the next plan_recovery()
+                                                                 # names an earlier checkpoint, or stops
         step = plan["target"]["step"] + 1
         continue
     if step % 1000 == 0:
@@ -86,6 +108,18 @@ while step < total_steps:
         guard.checkpoint_saved(path)                             # hash the file for the pre-flight check
     step += 1
 guard.close()                                                    # writes runs/exp1/runguard.report.md
+```
+
+After a restart (from `exit_for_restart()`, a crash or a preemption), the new process builds its
+`RunGuard` on the same `audit_path` and resumes before training:
+
+```python
+plan = guard.resume_plan()          # from the audit log: the recovery the last process decided, else
+if not plan["ok"]:                  # the newest usable checkpoint; files re-hashed first
+    raise SystemExit(plan["reason"])
+r = guard.restore(guard.load_checkpoint(plan), scheduler=scheduler, scaler=scaler,
+                  reposition=batches.load_state_dict)
+step = plan["target"]["step"] + 1
 ```
 
 Run it in shadow mode first, read the report (what it *would* have done, and whether each
@@ -106,8 +140,8 @@ for batch in loader:
     if d is not None and d.halt:
         plan = guard.plan_recovery()
         guard.load_checkpoint(save_dir, tag=Path(plan["target"]["path"]).name,
-                              reposition=loader.load_state_dict)   # data first, then the RNG
-        assert not guard.incomplete, guard.incomplete
+                              reposition=loader.load_state_dict)   # data first, then the RNG; strict:
+                                                                   # RestoreError if anything differs
     if guard.at_boundary and engine.global_steps % 1000 == 0:
         guard.save_checkpoint(save_dir, data_state=loader.state_dict())
 ```
@@ -118,7 +152,10 @@ global gradient norm is used; a step skipped on fp16 overflow is recorded as non
 `save_checkpoint` adds every rank's RNG, data position and component digests to `client_state`
 (DeepSpeed saves it from rank 0 only) and hashes the checkpoint directory; `load_checkpoint` checks
 model, optimizer partition, scheduler, RNG and data position against those digests on every rank
-and lists what did not come back as saved in `guard.incomplete`.
+and lists what did not come back as saved in `guard.incomplete`. In enforce mode it is strict: any
+difference, on any rank, rejects the checkpoint and raises `RestoreError` on every rank. DeepSpeed
+loads before anything can be checked, so the in-memory state is then partly overwritten: load the
+next target (`plan_recovery()`) or stop.
 
 ## How it decides
 
@@ -133,6 +170,45 @@ per 1000 steps; it holds when the calibration matches the run, and the measured 
 Only the tail calibrators are fitted (on stable stretches of OLMo-1B pretraining, or of small GPT
 runs for `small_run()`); provenance is in `src/runguard/calibrations/`. The detector is a
 streaming port of [spikewatch](https://github.com/ArchanaChetan07/LLM-Training-Loss-Spike-Detection) and is tested to reproduce it to 1e-9.
+
+#### What the detector guarantees, and what it assumes
+
+*Theory.* If every per-step e-value is valid given the past (its expected value, conditional on
+everything before it, is at most 1), the mixture Shiryaev-Roberts statistic raises at most T / c
+false alarms in expectation over T steps. The threshold c = `alarm_window / alarm_alpha` turns
+that into at most `alarm_alpha` per `alarm_window` steps. Averaging the signals keeps that
+property exactly (a mean of valid e-values is a valid e-value; no independence needed). What a
+training run need not satisfy is the premise. Three assumptions:
+
+- **Exchangeability.** A conformal p-value is uniform when the current residual and the previous
+  n are exchangeable. Trends, learning-rate schedule changes, warm-up, data-mixture changes and
+  evaluation pauses break it. The robust detrending (median / MAD over a sliding window) reduces
+  the effect; it does not remove it.
+- **Conditional validity across overlapping windows.** Consecutive p-values share most of their
+  reference window, so they are dependent. The theorem needs validity conditional on the past,
+  which a sliding-window conformal p-value has only approximately.
+- **An estimated calibrator.** The tail calibrator's rates (how much likelier a tail event is
+  right after another) are fitted on other runs (OLMo-1B, small GPTs). Its e-values are valid on
+  your run only to the extent those rates hold there.
+
+So "0.05 false alarms per 1000 steps" is a design target derived from the theorem. It is not an
+anytime-valid property of your run.
+
+*Measured.*
+- 2 alarms in 342,000 clean steps across 6 architectures: 5.8 per million steps (95% CI 0.7 to
+  21). At one step per second that is one false alarm per 48 hours (13 hours to 16 days).
+- On spikewatch's held-out OLMo evaluation: 4.7% of windows, 5.6% on the worst series.
+
+Details are in [Results](#3-false-positive-rate).
+
+*Not measured yet.*
+- False alarms under deliberate drift: schedule changes, data-mixture shifts.
+- Comparisons at matched false-alarm rates with simple baselines: a rolling MAD threshold, EWMA,
+  Page-Hinkley and CUSUM.
+- Rates at production step times and model sizes.
+
+Calibrate and measure on stable stretches of your own runs, in shadow mode, before relying on a
+rate.
 
 **2. Optimizer-state integrity (corruption).** Three checks, each against state RunGuard recorded
 itself, in host memory, after the last step that passed (never against the state being checked):
@@ -154,6 +230,42 @@ With AMP the expected values use the unscaled gradient (`g / grad_scale` for fus
 unscale internally). The gradient itself is an input, not something RunGuard can verify on one
 rank: across data-parallel ranks the replicas' weights are compared every `replica_check_every`
 steps, which catches a gradient corrupted after the all-reduce on one rank.
+
+*How each optimizer is covered* (`integrity_level` in the header, every checkpoint record and the
+report):
+
+| Level | Optimizers | What is checked |
+|---|---|---|
+| `update_recomputed` | Adam / AdamW (`torch.optim`, fused / foreach / for-loop, AMSGrad, `maximize`), DeepSpeed FusedAdam / CPUAdam | between steps, moment sums, and the update recomputed on samples |
+| `moment_sums` | NAdam, RAdam, Adamax | between steps and moment sums; the update itself is not recomputed |
+| `between_steps` | anything else (SGD, Adafactor, Lion, ...) | between steps only: corruption at rest is caught, a wrong update is not |
+
+The level starts from the optimizer's class and is lowered to what actually ran: an optimizer named
+like Adam that keeps its state under other keys (bitsandbytes' 8-bit AdamW: `state1` / `state2`)
+reports `between_steps`. Between-step checks cover floating-point state tensors (and the
+parameters); quantized integer state, such as bitsandbytes' 8-bit moments, is not covered.
+
+A checkpoint marked *verified* is verified to that level only. The sampled recomputation reports
+its coverage with every result: tensors per check, elements per tensor, the probability of
+catching a one-step fault on one whole tensor (k / N), and the bound for a persistent one
+([`docs/sampling.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/sampling.md)).
+
+*Replica checks* compare, per tensor, a float64 sum and two exact checksums. Each element's raw
+bits are split into 16-bit limbs; each checksum is a modular sum, mod 2^31 - 1, of every limb
+times a pseudo-random weight that depends on its position (independent weights and chunk
+multipliers per checksum). Consequences:
+
+- Any change confined to one 16-bit limb of one element changes both checksums, always: every
+  single bit flip, and any change to one bf16 / fp16 element.
+- Other changes (several bits across limbs, swapped or compensating elements, which leave a sum
+  unchanged) change them except with probability about 2^-62 per tensor, for changes unrelated
+  to the weights. This is a checksum against faults, not a defence against someone who knows the
+  weights (they are fixed and public).
+- Memory: the 16 MiB weight table is copied to the device only for the check; each chunk needs
+  about 24 MiB of temporaries.
+- Replicas must be bitwise identical (true for DDP and ZeRO-1/2 on homogeneous hardware).
+
+Set `replica_checksum=False` to compare sums only, as `v0.1.x` did.
 
 **3. Incidents and decisions.** Any alarm, loss excursion, non-finite value or violation opens an
 incident; the loss baseline (median / MAD of the previous 200 losses) is frozen at that moment.
@@ -178,10 +290,36 @@ compares them with the hash taken when it was saved; a changed or missing checkp
 logged, and the next usable one checked (targets prefer *verified* and *complete* checkpoints:
 verified = the saved optimizer state equals the state the integrity checks last confirmed, on
 every rank; complete = model, optimizer, every rank's RNG and data position were saved).
+In enforce mode only checkpoints with complete training state and a file hash are targets; with
+none, the decision is `stop`. `load_checkpoint()` reads the file once, checks those bytes against
+the hash taken at save, and unpickles the same bytes. A file swapped or changed between the
+pre-flight and the load is therefore refused, not loaded. It unpickles tensors, containers and
+NumPy arrays only (`weights_only`). Pass `weights_only=False` only for checkpoints you trust: a
+pickle can run arbitrary code.
+
 `restore()` loads each component, recomputes its digest and compares it with the saved one,
 repositions the data (`reposition=`, before the RNG: creating a `DataLoader` iterator draws from
 the global RNG), restores this rank's RNG, and lists any saved component it did not restore as
-`incomplete`. The **rollback check** then compares the losses after the restore with the losses
+`incomplete`. In enforce mode (or with `strict=True`) it is **strict**, and every rank refuses
+together.
+
+Before anything is loaded, it refuses:
+- a missing component;
+- a component the run has but the checkpoint lacks;
+- a digest mismatch;
+- another world size;
+- a CUDA RNG saved for another number of devices.
+
+After loading, it refuses:
+- a component not brought back as saved;
+- an optimizer state that does not match its fingerprint.
+
+A refusal rejects the checkpoint (logged), keeps the incident open, re-targets it to the next
+earlier checkpoint, and raises `RestoreError`. A partial CUDA RNG restore is a problem, never a
+match. RunGuard's own state in a checkpoint is unpickled through an exact allowlist of its own
+classes (no dotted names). Its hash must be the one the audit log recorded for that checkpoint; state
+the log has no record of (another run's checkpoint, a fresh log) is refused in strict mode and
+loaded, logged as `unrecorded`, otherwise. The **rollback check** then compares the losses after the restore with the losses
 the original run logged after that checkpoint (up to the incident that caused the rollback):
 `exact` (bit for bit), `close` (within 1e-3 relative over the first 20: non-deterministic kernels),
 or `mismatch` (something was not restored). When the first 20 are bit-exact the comparison goes
@@ -206,8 +344,15 @@ file hashes, recovery plans, rejected checkpoints, restores, rollback checks, ra
 every decision it made goes into `runguard.jsonl`. Each record carries the SHA-256 of the previous
 one, so an edit, insertion, deletion or reordering breaks the chain.
 
+A chain can be rewritten whole: edit a record and recompute every later hash. Each checkpoint
+therefore stores the log's head at that moment (`audit_anchor`: sequence number and hash), and
+`verify` prints the current head. Keep the head somewhere the log's writer cannot change (the
+checkpoint store, a ticket, a commit), and check against it:
+
 ```
 runguard verify runs/exp1/runguard.jsonl    # hash chain intact?                 (exit 1 if not)
+runguard verify runs/exp1/runguard.jsonl --anchor 1234:9f2c...   # and record 1234 has this hash
+runguard verify runs/exp1/runguard.jsonl --anchor ckpt/step1000.pt   # the head that checkpoint saw
 runguard replay runs/exp1/runguard.jsonl    # re-run the policy: same decisions? (exit 1 if not)
 runguard report runs/exp1/runguard.jsonl    # (re)write the Markdown report + PNG
 runguard status runs/exp1/runguard.jsonl    # current recommendation; exit 2 if action is required;
@@ -216,8 +361,9 @@ runguard status runs/exp1/runguard.jsonl    # current recommendation; exit 2 if 
 runguard dashboard runs/exp1/runguard.jsonl -o run.html   # one HTML page; --watch 10 rewrites
                                                           # it every 10 s while the run is live
 runguard metrics runs/exp1/runguard.jsonl --gpus 64 --usd-per-gpu-hour 2.5
-        # per incident: decision latency, steps discarded, recovery time, wasted GPU-hours;
-        # crash restarts and the work they redid; every event that needed a person
+        # per incident: decision latency, steps discarded, recovery time, estimated GPU-hours
+        # (steps x step time x GPUs: an estimate, not measured utilisation); crash restarts and
+        # the work they redid; every event that needed a person
 ```
 
 Every command also reads a gzipped log (`runguard.jsonl.gz`, as published in `results/`); in the
@@ -548,10 +694,14 @@ Measure on your own hardware with `examples/overhead.py`.
 - **Spike vs. divergence is a rule, not a learned model.** A divergence whose loss plateaus
   between 1x and 4x baseline is only called after `patience` steps (300 in `small_run()`): that is
   the price of not calling a slow-recovering spike a divergence.
+- **RunGuard is not a fault-tolerance runtime.** It decides and plans; a supervisor restarts
+  (`exit_for_restart()`, exit code 75). Restarting with another world size is refused.
 - **Update recomputation covers Adam / AdamW** (`torch.optim`, fused / foreach / for-loop,
   AMSGrad, `maximize`, DeepSpeed FusedAdam / CPUAdam). NAdam, RAdam and Adamax get the sum
   invariants and between-step checks only, which miss small faults inside the step. Other
-  optimizers get between-step checks only.
+  optimizers (SGD, Adafactor, Lion, ...) get between-step checks only (tested with SGD momentum,
+  Adafactor, a Lion implementation and AdamW with two parameter groups). The level is in every
+  report.
 - **bf16 weights** widen the in-step tolerance to a multiple of bf16 rounding (about 12% relative
   on the recomputed update), so small in-step faults are invisible; the between-step checks stay
   exact.
@@ -571,14 +721,22 @@ Measure on your own hardware with `examples/overhead.py`.
 - Replica checks require bitwise-identical replicas (true for DDP / ZeRO-1/2 on homogeneous
   hardware); they are off for ZeRO-3. FSDP and ZeRO-3 are untested.
 - NCCL was tested on one node with 2 GPUs over PCIe; multi-node runs, NVLink and more than 2
-  ranks over NCCL are untested.
+  ranks over NCCL are untested (4 ranks over gloo on CPU are). Untested failure points: a failure
+  during a checkpoint save, during an optimizer step on one rank only, and a process-group timeout
+  under NCCL's own watchdog.
 - Liveness needs a reachable c10d store; when the store's host is the one that failed, every peer
   is reported as unknown.
 - **Audit logs identify the machine.** They record checkpoint paths as given (absolute paths
   include the home directory) and, in liveness reports, each rank's host name: that is what lets a
   report say which node to take out of service. The log is hash-chained, so neither can be removed
   afterwards. Pass relative checkpoint paths, and review a log before sharing it outside your team.
-- `RunGuard.state_dict()` and checkpoint payloads are pickles: only load what you saved yourself.
+- **Checkpoints are pickles.** `load_checkpoint()` loads tensors only and checks the file's bytes
+  first; `torch.load(..., weights_only=False)` on a checkpoint you did not write can run arbitrary
+  code. RunGuard's own state is unpickled through an exact allowlist of its classes and must match
+  the hash the audit log recorded (strict mode refuses state the log never recorded; without an audit
+  log that check cannot run). A file hash protects against changes after saving, not against a writer who can
+  also rewrite the audit log: keep an anchor outside it (`verify --anchor`).
+- **GPU-hour figures are estimates** (steps x median step time x GPUs), not measured utilisation.
 - The audit log grows by roughly 200 bytes per step.
 
 ## Layout

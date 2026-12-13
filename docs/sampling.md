@@ -89,6 +89,31 @@ Notation:
 - With `integrity_every = K`, multiply step counts by *K*. Faults on unchecked
   steps are not seen at all.
 
+**Reported with every result.** A run's coverage is not left to these formulas:
+`AdamIntegrity.coverage()` is written in the audit log's header, with every
+checkpoint and at close, and the report prints it. It gives:
+- the level (`update_recomputed`, `moment_sums` or `between_steps`);
+- *N*, *k* and *s* as they were in this run;
+- the tensor and element recomputations that ran (`tensors_recomputed`,
+  `elements_recomputed`), and `picks_skipped`: picks that could not be
+  recomputed (the optimizer skipped the tensor on AMP overflow, a non-finite
+  value). A skipped pick is not counted and keeps its turn: it is picked first
+  at the next sampled step;
+- `p_detect_one_step_whole_tensor` (*k*/*N*, the *f* = 1 case above, for a fault
+  on a checked step; divide by *K* for a fault at a random step);
+- `persistent_fault_within_recomputed_steps` (2⌈*N*/*k*⌉ − 1), counted in steps
+  whose sample was recomputed: steps skipped entirely (AMP overflow) do not
+  count. Logs written before v0.2.0 call it `persistent_fault_within_checked_steps`
+  and counted every checked step, which overstated it when steps were skipped.
+
+The level is lowered to what actually ran. An optimizer named like Adam that
+keeps its state under other keys (bitsandbytes' 8-bit AdamW uses `state1` /
+`state2`) reaches neither the sampled recomputation nor the moment-sum
+identities, and is reported at `between_steps`. With `integrity_sample_size = 0`
+or `integrity_sample_tensors = 0` the level is `moment_sums` at most. For
+optimizers below `update_recomputed` the sampled check does not run: their
+coverage is the deterministic guarantees only.
+
 ### Measured against the formulas
 
 `examples/sampling_detection.py` injects each fault at a random step into a

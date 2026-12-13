@@ -88,25 +88,40 @@ def to_cpu(x):
     return x
 
 
+def cuda_rng_mismatch(st: dict) -> str | None:
+    """Why a saved CUDA RNG state cannot be restored exactly here, or None. Checked
+    before anything is loaded, so a strict restore refuses without touching the run."""
+    if "cuda" not in st:
+        return None
+    n_saved = len(st["cuda"])
+    if not torch.cuda.is_available():
+        return f"CUDA RNG saved for {n_saved} device(s), but CUDA is not available"
+    if n_saved != torch.cuda.device_count():
+        return f"CUDA RNG saved for {n_saved} device(s), {torch.cuda.device_count()} visible"
+    return None
+
+
 def restore_rng(st: dict) -> list[str]:
-    """Restore the RNG states; returns notes on anything that could not be restored."""
+    """Restore the RNG states. Returns the problems, [] when every saved state was
+    restored. A CUDA RNG saved for another device topology cannot be restored
+    exactly: the current device's state is restored if it was saved, and the
+    problem returned (strict restores check `cuda_rng_mismatch()` first and refuse)."""
     st = to_cpu(st)
-    notes = []
+    problems = []
     random.setstate(st["python"])
     np.random.set_state(st["numpy"])
     torch.set_rng_state(st["torch"])
-    if "cuda" in st:
-        if not torch.cuda.is_available():
-            notes.append("CUDA RNG state saved but CUDA is not available")
-        elif len(st["cuda"]) == torch.cuda.device_count():
-            torch.cuda.set_rng_state_all(st["cuda"])
-        else:
+    why = cuda_rng_mismatch(st)
+    if "cuda" in st and why is None:
+        torch.cuda.set_rng_state_all(st["cuda"])
+    elif why is not None:
+        if torch.cuda.is_available():
             dev = torch.cuda.current_device()
             if dev < len(st["cuda"]):
                 torch.cuda.set_rng_state(st["cuda"][dev])
-            notes.append(f"CUDA RNG saved for {len(st['cuda'])} devices, {torch.cuda.device_count()} visible: "
-                         f"restored the current device's only")
-    return notes
+                why += ": restored the current device's state only"
+        problems.append(why)
+    return problems
 
 
 def state_dict_of(obj):

@@ -9,6 +9,14 @@ from runguard import Config, RunGuard, cli
 from runguard.dashboard import collect, watch, write_dashboard
 
 
+def inmem(c):
+    """Checkpoints kept in memory, registered with on_checkpoint(): no complete state, no file
+    hash. Enforce mode recovers only to complete, hashed checkpoints (require_complete_target),
+    so these tests, about other things, opt out."""
+    c.policy.require_complete_target = False
+    return c
+
+
 EVIL = 'x</script><img src=x onerror=alert(1)>'
 
 
@@ -19,7 +27,7 @@ def _run(tmp_path, name="dash", steps=1500, blow=600, close=True):
     opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=0.01)
     w = torch.randn(16, 1)
     log = tmp_path / "a.jsonl"
-    g = RunGuard(model, opt, Config.small_run(burn_in=300, stats_every=5, mode="enforce"), audit_path=log,
+    g = RunGuard(model, opt, inmem(Config.small_run(burn_in=300, stats_every=5, mode="enforce")), audit_path=log,
                  run_name=name)
     gen = torch.Generator().manual_seed(1)
     store, step, restored = {}, 0, False

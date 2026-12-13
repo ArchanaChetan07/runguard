@@ -108,6 +108,8 @@ def build_report(audit_path, figure: Path | None = None) -> str:
     resumes = [r for r in records if r["kind"] == "resume"]
     decisions = [r for r in records if r["kind"] == "decision"]
     close = next((r for r in reversed(records) if r["kind"] == "close"), None)
+    # the integrity level the run actually reached (close), else the one it started with (header)
+    integ = (close["data"].get("integrity") if close else None) or hdr.get("integrity")
     steps, loss = _series(records)
     alarms = close["data"]["alarms"] if close else sum(
         1 for i in incidents.values() for e in i.get("evidence", []) if e.get("kind") == "detector_alarm")
@@ -147,9 +149,11 @@ def build_report(audit_path, figure: Path | None = None) -> str:
     L += ["## Run", "", "| | |", "|---|---|",
           f"| RunGuard / torch | {hdr.get('runguard')} / {hdr.get('torch')} |",
           f"| Mode | {mode} ({'recommends only' if mode == 'shadow' else 'the loop acts on rollback / restart / stop'}) |",
-          f"| Optimizer | {hdr.get('optimizer')} (in-step invariants: {'yes' if hdr.get('in_step_invariants') else 'no, between-step only'}) |",
+          f"| Optimizer | {hdr.get('optimizer')} " + (f"(integrity level `{integ['level']}`: "
+                                                       f"{integ['what']}) |" if integ else
+              f"(in-step invariants: {'yes' if hdr.get('in_step_invariants') else 'no, between-step only'}) |"),
           f"| World size | {hdr.get('world_size')} ({'sharded optimizer' if hdr.get('sharded') else 'replicated'}; replica checks: "
-          f"{'on' if hdr.get('replica_check') else 'off'}) |",
+          f"{(hdr.get('replica_check_method') or 'on') if hdr.get('replica_check') else 'off'}) |",
           f"| Steps monitored | {len(steps)} (steps {min(steps) if steps else '-'} to {max(steps) if steps else '-'}) |",
           f"| Detector alarms | {alarms} |",
           f"| Incidents | {len(incidents)}: " + (", ".join(f"{n} {c}" for c, n in Counter(
@@ -162,7 +166,16 @@ def build_report(audit_path, figure: Path | None = None) -> str:
               c['verdict'] for c in checks).items()) or "none") + " |",
           f"| Rank reports | {len(rank_reports)} |",
           f"| Integrity | {close['data'].get('integrity_checked_steps') if close else '-'} steps checked, "
-          f"{close['data'].get('integrity_violations') if close else '-'} violations |", ""]
+          f"{close['data'].get('integrity_violations') if close else '-'} violations"
+          + _coverage(close["data"].get("integrity") if close else None) + " |", ""]
+    mism = [r for r in records if r["kind"] == "replica_mismatch"]
+    if mism:
+        L += ["Replica mismatches (parameters that differ from rank 0's):", ""]
+        L += [f"- step {r['step']}: rank {rk}: {d['n_tensors']} tensor(s) "
+              f"({', '.join(f'`{n}`' for n in d['tensors'][:5])}{', ...' if d['n_tensors'] > 5 else ''}); "
+              f"{'sum and checksums' if d['sum_differs'] and d.get('checksum_differs') else 'checksums only' if d.get('checksum_differs') else 'sum'} differ"
+              for r in mism for rk, d in r["data"]["ranks"].items()]
+        L.append("")
     if hdr.get("meta"):
         L += ["Run metadata: " + ", ".join(f"{k}={v}" for k, v in hdr["meta"].items()), ""]
     if figure is not None:
@@ -228,7 +241,8 @@ def build_report(audit_path, figure: Path | None = None) -> str:
         L.append("Verified: the state saved equals the optimizer state the integrity checks last confirmed, on every "
                  "rank. Complete: model, optimizer, every rank's RNG and data position were saved (`capture`). The "
                  "file hash is taken after saving (`checkpoint_saved`) and checked again before a recovery loads it. "
-                 "Rollback and restart targets prefer verified, complete checkpoints.")
+                 "Rollback and restart targets prefer verified, complete checkpoints; in enforce mode only complete, "
+                 "hashed ones are used. What verified covers depends on the optimizer's integrity level (above).")
     else:
         L.append("None registered (`RunGuard.on_checkpoint`). Rollback decisions cannot name a target.")
     L.append("")
@@ -290,25 +304,25 @@ def build_report(audit_path, figure: Path | None = None) -> str:
 
     thr = cfg.get("threshold")
     L += ["## Method", "",
-          f"- **Detector**: anytime-valid e-detector (conformal p-values, calibrated tail e-values, mixture "
+          f"- **Detector**: e-detector (conformal p-values, calibrated tail e-values, mixture "
           f"Shiryaev-Roberts) over {', '.join(s['name'] for s in cfg.get('signals', []))}. Alarm threshold "
           f"{_f(thr)} = {cfg.get('alarm_window')} / {cfg.get('alarm_alpha')}: the design target is at most "
-          f"{cfg.get('alarm_alpha')} false alarms per {cfg.get('alarm_window')} steps, which holds when the "
-          f"calibration matches the run. Calibration: {cfg.get('calibration_source')}; measured false-alarm rates "
-          f"are in the README. Armed after step {cfg.get('burn_in')}.",
-          f"- **Optimizer-state integrity**: Adam sum invariants (sum m' = b1 sum m + (1-b1) sum g, same for v "
-          f"with g^2, accumulated in float64) checked every {cfg.get('integrity_every')} step(s); the state must "
-          f"be unchanged between steps and while AMP skips a step; and the update itself recomputed in float64 at "
-          f"64 random elements of 8 random tensors per checked step, from the step's own hyperparameters. "
-          f"Expected values come from the state recorded after the last verified step, not from the state being "
-          f"checked. Tolerances are float rounding bounds (rtol {cfg.get('integrity_rtol')}), not learned.",
+          f"{cfg.get('alarm_alpha')} false alarms per {cfg.get('alarm_window')} steps. That bound is a theorem "
+          f"for valid e-values; it assumes exchangeable residuals and a calibration that matches the run, "
+          f"neither of which a training run guarantees (README: what the detector assumes). Calibration: "
+          f"{cfg.get('calibration_source')}; measured false-alarm rates are in the README. Armed after step "
+          f"{cfg.get('burn_in')}.",
+          _integrity_method(cfg, integ),
           f"- **Recovery safety**: in shadow mode nothing is acted on. In enforce mode only rollback / restart / "
           f"stop halt the loop (watch never does); the target checkpoint's files are re-hashed before loading and a "
           f"changed one is rejected; after {pol.get('max_recoveries')} recoveries within "
           f"{pol.get('recovery_window')} steps the next hard decision is stop; after a restore the first "
           f"{pol.get('repro_steps')} losses are compared with the original run's, and when they are bit-exact up to "
           f"{pol.get('repro_extend')} more (rollback check); a restore that leaves a saved component out is flagged "
-          f"incomplete.",
+          f"incomplete."
+          + (" Enforce mode recovers only to checkpoints with complete training state and a file hash (otherwise: "
+             "stop), and restores strictly: a missing or mismatched component, another world size or CUDA device "
+             "count rejects the checkpoint instead of continuing." if pol.get("require_complete_target") else ""),
           f"- **Spike vs divergence**: a loss excursion opens at > max({pol.get('spike_sigma')} sigma, "
           f"{_f(pol.get('spike_rel'))} x baseline) over the median of the previous {pol.get('baseline_window')} "
           f"losses. Recovered = {pol.get('recover_steps')} consecutive losses back within max({pol.get('band_sigma')} "
@@ -323,6 +337,51 @@ def build_report(audit_path, figure: Path | None = None) -> str:
           "- These rules are policy, stated here so the recommendation can be checked; they are not a learned "
           "classifier.", ""]
     return "\n".join(L)
+
+
+def _integrity_method(cfg: dict, integ: dict | None) -> str:
+    """The Method bullet for the optimizer-state checks, at the level this run reached."""
+    level = (integ or {}).get("level")
+    every = cfg.get("integrity_every")
+    out = (f"- **Optimizer-state integrity**, checked every {every} step(s): the state must be unchanged between "
+           f"steps and while AMP skips a step")
+    if level in (None, "update_recomputed", "moment_sums"):
+        out += ("; Adam sum invariants (sum m' = b1 sum m + (1-b1) sum g, same for v with g^2, accumulated in "
+                "float64) at every checked step")
+    if level in (None, "update_recomputed"):
+        out += (f"; and the update itself recomputed in float64 at {cfg.get('integrity_sample_size', 64)} random "
+                f"elements of {cfg.get('integrity_sample_tensors', 8)} tensors per checked step (round robin), from "
+                f"the step's own hyperparameters")
+    out += (f". Expected values come from the state recorded after the last verified step, not from the state "
+            f"being checked. Tolerances are float rounding bounds (rtol {cfg.get('integrity_rtol')}), not learned.")
+    if integ:
+        out += f" This run's optimizer is covered at level `{integ['level']}`: {integ['what']}."
+    return out
+
+
+def _coverage(cov: dict | None) -> str:
+    """The integrity checks' coverage, for the run table (integrity.AdamIntegrity.coverage)."""
+    if not cov:
+        return ""
+    out = f"; level `{cov['level']}`"
+    if cov.get("tensors_with_grad"):
+        every = cov.get("every") or 1
+        p = cov["p_detect_one_step_whole_tensor"]
+        if "persistent_fault_within_recomputed_steps" in cov:
+            bound, unit = cov["persistent_fault_within_recomputed_steps"], "steps whose sample was recomputed"
+        else:                                           # logs written before v0.2.0
+            bound, unit = cov["persistent_fault_within_checked_steps"], "checked steps"
+        skipped = cov.get("picks_skipped") or 0
+        out += (f"; update recomputed for {cov['tensors_per_check']} of {cov['tensors_with_grad']} tensors per "
+                f"checked step, {cov['elements_per_tensor']} elements each ({cov['tensors_recomputed']:,} tensor "
+                f"recomputations" + (f"; {skipped:,} picks skipped, e.g. on AMP overflow, and kept for later"
+                                     if skipped else "") + "); "
+                f"a one-step fault on one whole tensor is caught with p = {p:.3g} when it falls on a checked step"
+                + (f" ({p / every:.3g} at a random step: 1 step in {every} is checked, faults on the others are "
+                   f"not seen)" if every > 1 else "")
+                + f"; a persistent one within {bound} {unit}"
+                + (f" (x {every} training steps)" if every > 1 else ""))
+    return out
 
 
 def write_report(audit_path, out_path=None, plot: bool = True) -> Path:

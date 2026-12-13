@@ -155,7 +155,9 @@ def phase(a):
         return
     # resumed: a fresh process; RunGuard continues the same audit log
     guard = RunGuard(model, opt, cfg, audit_path=vdir / "audit.jsonl", run_name=f"continuity-{a.variant}")
-    payload = torch.load(vdir / "ckpt300.pt", map_location="cpu", weights_only=False)
+    plan = guard.resume_plan()              # read from the audit log: the newest usable checkpoint
+    assert plan["ok"] and plan["target"]["step"] == CKPT, plan["reason"]
+    payload = guard.load_checkpoint(plan)   # the bytes re-hashed are the bytes loaded; tensors only
     if a.variant == "no_rng":
         payload.pop("rng")
     if a.variant == "rng_before_data":

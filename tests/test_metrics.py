@@ -10,6 +10,14 @@ from runguard.audit import read
 from runguard.metrics import compute
 
 
+def inmem(c):
+    """Checkpoints kept in memory, registered with on_checkpoint(): no complete state, no file
+    hash. Enforce mode recovers only to complete, hashed checkpoints (require_complete_target),
+    so these tests, about other things, opt out."""
+    c.policy.require_complete_target = False
+    return c
+
+
 def _run(tmp_path, mode):
     """A small regression run whose learning rate is blown up at step 600; in enforce mode the
     loop restores the checkpoint RunGuard names and finishes the run."""
@@ -18,7 +26,7 @@ def _run(tmp_path, mode):
     opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=0.01)
     w = torch.randn(16, 1)
     log = tmp_path / f"{mode}.jsonl"
-    g = RunGuard(model, opt, Config.small_run(burn_in=300, stats_every=5, mode=mode), audit_path=log, run_name=mode)
+    g = RunGuard(model, opt, inmem(Config.small_run(burn_in=300, stats_every=5, mode=mode)), audit_path=log, run_name=mode)
     gen = torch.Generator().manual_seed(1)
     store, step, restored = {}, 0, False
     while step < 1200:
@@ -63,8 +71,8 @@ def test_an_enforced_rollback_is_costed(tmp_path):
     # this loop does not restore its data generator, so the restored run sees other batches:
     # the rollback check catches it, and it is the run's one intervention
     assert [x["kind"] for x in m["interventions"]] == ["rollback_mismatch"]
-    assert abs(s["wasted_gpu_hours"] - i["wasted_s"] * 8 / 3600) < 1e-6
-    assert s["wasted_usd"] == round(s["wasted_gpu_hours"] * 2.0, 2)
+    assert abs(s["est_gpu_hours"] - i["wasted_s"] * 8 / 3600) < 1e-6
+    assert s["est_usd"] == round(s["est_gpu_hours"] * 2.0, 2)
     assert s["rollback_checks"] == {"mismatch": 1} and s["process_restarts"] == 0
 
 
@@ -118,7 +126,7 @@ def test_a_crash_restart_counts_the_redone_work_and_an_incident_restart_is_not_c
     s = m["summary"]
     assert s["wasted_s_restarts"] == 16.0 and s["wasted_s_incidents"] == 21.0 and s["wasted_s"] == 37.0
     assert m["gpus"] == 4
-    assert abs(s["wasted_gpu_hours"] - 37.0 * 4 / 3600) < 1e-6
+    assert abs(s["est_gpu_hours"] - 37.0 * 4 / 3600) < 1e-6
     kinds = [x["kind"] for x in m["interventions"]]
     assert kinds == ["process_restart", "rank_stall", "process_restart"]   # in log order
 

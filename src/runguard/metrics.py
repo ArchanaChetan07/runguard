@@ -13,7 +13,8 @@ Per incident that required action (rollback, restart or stop):
                        includes any process restart in between
   wasted_s             target checkpoint saved -> resumed: the compute spent on steps that were
                        discarded, plus detection and recovery
-  wasted_gpu_hours     wasted_s x GPUs / 3600
+  est_gpu_hours        ESTIMATED: wasted_s x the GPU count (--gpus, else the world size) / 3600.
+                       Not measured utilisation: every GPU counts as busy for the whole time
 In shadow mode nothing is restored: the incident lists what the recommendation would have
 discarded, and how it ended (`recovered_without_action`: the recommendation was unnecessary).
 
@@ -36,7 +37,9 @@ DEFINITIONS = {
     "steps_discarded": "decided step - target checkpoint step (training redone after the restore)",
     "recovery_s": "decided -> training resumed from the checkpoint; includes a process restart if there was one",
     "wasted_s": "target checkpoint saved -> resumed: discarded compute plus detection and recovery",
-    "wasted_gpu_hours": "wasted_s x GPUs / 3600",
+    "est_gpu_hours": "ESTIMATE, not measured utilisation: wasted_s x GPU count / 3600, where the GPU count is "
+                     "--gpus or else the world size, and every GPU counts as busy for the whole time",
+    "est_usd": "est_gpu_hours x --usd-per-gpu-hour (an estimate, like est_gpu_hours)",
     "downtime_s": "gap between the last record of a process and the next process's header",
     "steps_redone_after_restarts": "after a crash or manual restart (not an incident's recovery): the last step the "
                                    "old process logged - the checkpoint step the new one resumed from (a lower "
@@ -120,7 +123,7 @@ def compute(records: list[dict], gpus: int | None = None, usd_per_gpu_hour: floa
                         "restore_verified": bool(res["data"].get("verified")),
                         "incomplete": res["data"].get("incomplete") or [],
                         "wasted_s": wasted,
-                        "wasted_gpu_hours": None if wasted is None else round(wasted * n_gpus / 3600, 6)})
+                        "est_gpu_hours": None if wasted is None else round(wasted * n_gpus / 3600, 6)})
             if res["data"].get("record") and res["data"]["record"].get("step") is not None:
                 row["steps_discarded"] = drec["step"] - res["data"]["record"]["step"]
         else:
@@ -179,6 +182,7 @@ def compute(records: list[dict], gpus: int | None = None, usd_per_gpu_hour: floa
     close = next((r["data"] for r in reversed(records) if r["kind"] == "close"), None)
     out = {
         "run_name": hdr.get("run_name"), "mode": hdr.get("mode"), "world_size": world, "gpus": n_gpus,
+        "gpus_source": "given with --gpus" if gpus else "assumed equal to the world size",
         "wall_s": span, "steps": close.get("steps") if close else None, "closed": close is not None,
         "incidents": incidents,
         "summary": {
@@ -193,7 +197,7 @@ def compute(records: list[dict], gpus: int | None = None, usd_per_gpu_hour: floa
             "wasted_s_restarts": round(crash_wasted, 3),
             "recovery_s_max": max((i["recovery_s"] for i in acted if i.get("recovery_s") is not None), default=None),
             "wasted_s": round(total_wasted, 3),
-            "wasted_gpu_hours": round(total_wasted * n_gpus / 3600, 6),
+            "est_gpu_hours": round(total_wasted * n_gpus / 3600, 6),
             "wasted_fraction": round(total_wasted / span, 6) if span else None,
             "rollback_checks": {v: sum(1 for c in checks if c.get("verdict") == v)
                                 for v in sorted({c.get("verdict") for c in checks})},
@@ -206,7 +210,7 @@ def compute(records: list[dict], gpus: int | None = None, usd_per_gpu_hour: floa
         "definitions": DEFINITIONS,
     }
     if usd_per_gpu_hour is not None:
-        out["summary"]["wasted_usd"] = round(out["summary"]["wasted_gpu_hours"] * float(usd_per_gpu_hour), 2)
+        out["summary"]["est_usd"] = round(out["summary"]["est_gpu_hours"] * float(usd_per_gpu_hour), 2)
     return out
 
 
@@ -221,7 +225,7 @@ def _fmt(x, unit: str = "") -> str:
 def format_text(m: dict) -> str:
     s = m["summary"]
     lines = [f"run {m['run_name'] or '(unnamed)'}: mode {m['mode']}, {m['world_size']} rank(s), "
-             f"{m['gpus']} GPU(s) assumed, {_fmt(m['steps'])} steps, {_fmt(m['wall_s'], ' s')} logged"
+             f"{m['gpus']} GPU(s) {m['gpus_source']}, {_fmt(m['steps'])} steps, {_fmt(m['wall_s'], ' s')} logged"
              + ("" if m["closed"] else " (log not closed: run live or killed)"),
              f"incidents {s['incidents']}, requiring action {s['required_action']}, recovered {s['recovered']}"
              + (f", recommended but not enforced {s['recommended_not_enforced']} (shadow; "
@@ -229,8 +233,8 @@ def format_text(m: dict) -> str:
              f"steps discarded by recoveries {s['steps_discarded']}, redone after restarts "
              f"{s['steps_redone_after_restarts']}; wasted {_fmt(s['wasted_s'], ' s')} (incidents "
              f"{_fmt(s['wasted_s_incidents'], ' s')}, restarts {_fmt(s['wasted_s_restarts'], ' s')}) = "
-             f"{_fmt(s['wasted_gpu_hours'])} GPU-hours"
-             + (f" = ${s['wasted_usd']:,.2f}" if "wasted_usd" in s else "")
+             f"est. {_fmt(s['est_gpu_hours'])} GPU-hours"
+             + (f" = est. ${s['est_usd']:,.2f}" if "est_usd" in s else "")
              + (f" ({s['wasted_fraction']:.2%} of the logged time)" if s["wasted_fraction"] is not None else ""),
              f"slowest recovery (decision -> resumed) {_fmt(s['recovery_s_max'], ' s')}; process restarts "
              f"{s['process_restarts']} (downtime {_fmt(s['downtime_s'], ' s')}); rollback checks "
@@ -246,12 +250,14 @@ def format_text(m: dict) -> str:
                      f"{i['decided_step']} (after {_fmt(i['decision_latency_s'], ' s')}), target step "
                      f"{i['target_step']}, {i['steps_discarded']} steps discarded"
                      + (f"; resumed after {_fmt(i['recovery_s'], ' s')}, wasted {_fmt(i['wasted_s'], ' s')}"
-                        f" = {_fmt(i['wasted_gpu_hours'])} GPU-h, restore "
+                        f" = est. {_fmt(i['est_gpu_hours'])} GPU-h, restore "
                         f"{'verified' if i['restore_verified'] else 'NOT verified'}"
                         if i.get("resumed") else
                         f"; not restored ({'shadow: ' + str(i.get('outcome')) if not i.get('enforced') else 'pending'})"))
     for x in m["interventions"]:
         lines.append(f"  ! step {x['step']}: {x['kind']}: {x['why']}")
+    lines.append("GPU-hours and costs are estimates (elapsed time x GPU count), not measured utilisation; "
+                 "times are accurate to one telemetry flush")
     return "\n".join(lines)
 
 

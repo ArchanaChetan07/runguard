@@ -38,6 +38,8 @@ writes the audit log and the report.
 from __future__ import annotations
 
 import hashlib
+import importlib
+import io
 import json
 import math
 import os
@@ -52,8 +54,12 @@ from .config import Config
 from .integrity import AdamIntegrity, compare_fingerprints
 from .liveness import Liveness, default_store
 from .policy import Decision, Monitor, StepInput
-from .state import COMPONENTS, REQUIRED, capture_rng, digest, restore_rng, to_cpu
+from .state import COMPONENTS, REQUIRED, capture_rng, cuda_rng_mismatch, digest, restore_rng, to_cpu
 from .telemetry import OptimStats
+
+# Exit code for `exit_for_restart()`: EX_TEMPFAIL, "try again". Any non-zero exit makes torchrun
+# (--max-restarts), Slurm (--requeue) or a Kubernetes Job restart the job; RunGuard restarts nothing.
+EXIT_RESTART = 75
 
 
 class RunGuardHalt(RuntimeError):
@@ -62,11 +68,205 @@ class RunGuardHalt(RuntimeError):
         self.decision = decision
 
 
+class RestoreError(RuntimeError):
+    """A strict restore was refused: `problems` lists why. The checkpoint is rejected
+    and the open incident re-targeted; run `plan_recovery()` again, or stop. If the
+    refusal came after loading, the in-memory state is partly overwritten: restore
+    another checkpoint before training on."""
+
+    def __init__(self, problems: list[str], components: dict | None = None, loaded: bool = False):
+        super().__init__("restore refused: " + "; ".join(problems))
+        self.problems, self.components, self.loaded = problems, components, loaded
+
+
+class CheckpointError(RuntimeError):
+    """A checkpoint file failed `load_checkpoint()`'s checks."""
+
+
+# -- RunGuard's own state in a checkpoint: unpickled with an allowlist ---------------------
+_STATE_CLASSES = {"runguard.config", "runguard.detector", "runguard.policy"}
+_STATE_GLOBALS = {("collections", "deque"), ("numpy", "dtype"), ("numpy", "ndarray"),
+                  ("numpy.core.multiarray", "_reconstruct"), ("numpy._core.multiarray", "_reconstruct"),
+                  ("numpy.core.multiarray", "scalar"), ("numpy._core.multiarray", "scalar"),
+                  ("numpy.random._pickle", "__bit_generator_ctor"), ("numpy.random._pickle", "__generator_ctor"),
+                  ("numpy.random._pickle", "__randomstate_ctor")}
+
+
+class _StateUnpickler(pickle.Unpickler):
+    """Allows only RunGuard's own state classes, deque and numpy arrays / generators: a
+    pickle that names any other global (os.system, builtins.eval, ...) is refused before
+    anything runs.
+
+    Names are looked up as top-level attributes only. `pickle.Unpickler.find_class`
+    follows dotted names under protocol 4, so `runguard.config` + `resources.x.y`
+    would reach classes defined anywhere; and a class is accepted only if it is
+    defined in the module it is named under (`__module__`, `__qualname__`)."""
+
+    def find_class(self, module, name):
+        if "." in name:
+            raise pickle.UnpicklingError(f"RunGuard state may not reference {module}.{name}")
+        if (module, name) in _STATE_GLOBALS:
+            return getattr(importlib.import_module(module), name)
+        if module in _STATE_CLASSES:
+            obj = getattr(importlib.import_module(module), name, None)
+            if isinstance(obj, type) and obj.__module__ == module and obj.__qualname__ == name:
+                return obj
+        raise pickle.UnpicklingError(f"RunGuard state may not reference {module}.{name}")
+
+
+def _load_state(blob: bytes):
+    return _StateUnpickler(io.BytesIO(blob)).load()
+
+
+# -- checkpoint files: what is hashed is what is loaded -------------------------------------
+_NUMPY_GLOBALS = ("numpy.core.multiarray._reconstruct", "numpy._core.multiarray._reconstruct",
+                  "numpy.ndarray", "numpy.dtype")
+
+
+def _resolve(qualname: str):
+    mod, _, name = qualname.rpartition(".")
+    return getattr(importlib.import_module(mod), name)
+
+
+def _torch_load_weights_only(data: bytes, map_location):
+    """torch.load(weights_only=True), allowing only numpy's array and dtype globals
+    (capture() stores the NumPy RNG state); anything else is refused."""
+    ser = torch.serialization
+    if not (hasattr(ser, "get_unsafe_globals_in_checkpoint") and hasattr(ser, "safe_globals")):
+        raise CheckpointError("weights_only loading of a RunGuard checkpoint needs torch >= 2.5; pass "
+                              "weights_only=False only if you trust the file's source")
+    unsafe = ser.get_unsafe_globals_in_checkpoint(io.BytesIO(data))
+    other = [g for g in unsafe if g not in _NUMPY_GLOBALS and not g.startswith("numpy.dtypes.")]
+    if other:
+        raise CheckpointError(f"the checkpoint references {other}, which weights_only loading does not allow; "
+                              f"load it with weights_only=False only if you trust its source")
+    with ser.safe_globals([_resolve(g) for g in unsafe] + _numpy_dtype_classes()):
+        return torch.load(io.BytesIO(data), map_location=map_location, weights_only=True)
+
+
+def _numpy_dtype_classes() -> list:
+    """NumPy's dtype classes (numpy.dtypes, NumPy >= 1.25): unpickling an array builds one,
+    and weights_only loading checks it without listing it as a global."""
+    try:
+        import numpy.dtypes as nd
+    except ImportError:
+        return []
+    import numpy as np
+    return [c for c in vars(nd).values() if isinstance(c, type) and issubclass(c, np.dtype)]
+
+
+# -- replica check -------------------------------------------------------------------------
+_P = 2_147_483_647      # 2^31 - 1, prime: the checksums are sums mod P
+_TABLE = 1 << 20        # weights per checksum: one per 16-bit limb position within a chunk
+_W_CPU: torch.Tensor | None = None
+# chunk multipliers m_j(k) = _B[j]^(k+1) mod P. 7 is a primitive root of P, so each m_j never
+# repeats within (P-1)/2 chunks, and _B[1] / _B[0] = 7^8 has order (P-1)/2: the two checksums'
+# multipliers are never proportional for two chunks, so they stay independent across chunks
+_B = (pow(7, 5, _P), pow(7, 13, _P))
+
+
+def _weight_table() -> torch.Tensor:
+    """[2, _TABLE] int64 pseudo-random weights in [1, P), the same on every rank; kept on
+    the CPU (8 MiB per checksum) and copied to a device only for the duration of a check."""
+    global _W_CPU
+    if _W_CPU is None:
+        g = torch.Generator(device="cpu").manual_seed(0x5EED_C0DE)
+        _W_CPU = torch.randint(1, _P, (2, _TABLE), generator=g, dtype=torch.int64)
+    return _W_CPU
+
+
+def _limbs(c: torch.Tensor) -> torch.Tensor:
+    """Each element's raw bits as 16-bit limbs (int64 values < 2^16 < P), element-major."""
+    es = c.element_size()
+    if es == 1:
+        return c.view(torch.uint8).to(torch.int64)
+    if es == 2:
+        return c.view(torch.int16).to(torch.int64) & 0xFFFF
+    b = c.view(torch.int32).to(torch.int64) if es == 4 else c.view(torch.int64)
+    return torch.stack([(b >> sh) & 0xFFFF for sh in range(0, 8 * es, 16)], dim=1).reshape(-1)
+
+
+def replica_fingerprint(params, checksum: bool = True) -> torch.Tensor:
+    """Per parameter tensor: [float64 sum, checksum 1, checksum 2]; with checksum=False
+    the sum only. Each element's raw bits are split into 16-bit limbs, and checksum j =
+    sum over chunks k of m_j(k) * sum_o w_j(o) * limb(k, o) mod P, with pseudo-random
+    weights w_j (independent per checksum, the same on every rank) and per-checksum chunk
+    multipliers m_j: exact integer arithmetic, so it does not depend on reduction order.
+
+    What it guarantees: identical tensors give identical rows. A change confined to one
+    16-bit limb of one element (every single bit flip; any change of one bf16 / fp16
+    element) changes both checksums, always: the limb changes by less than P and no
+    weight or multiplier is 0 mod P. Other changes (several limbs or elements, swaps,
+    compensating pairs) are missed only if they cancel in both sums mod P: about 1 in
+    2^62 for changes unrelated to the weights. The float64 sum alone misses permutations
+    and changes that cancel, or that are below float64 resolution.
+
+    Memory: the weight table is copied to the device for the call (16 MiB) and dropped;
+    each chunk needs about 3 x 8 MiB of int64 temporaries. The float64 sum is taken chunk
+    by chunk too, so nothing the size of a tensor is allocated."""
+    rows = []
+    dev_w: dict = {}
+    for p in params:
+        x = p.detach()
+        if x.is_complex():
+            x = torch.view_as_real(x)
+        x = x.reshape(-1)
+        per = _TABLE // max(1, x.element_size() // 2)          # elements per chunk
+        # summed chunk by chunk: a whole-tensor float64 sum would materialise a float64 copy
+        s = sum((x[i:i + per].sum(dtype=torch.float64) for i in range(per, x.numel(), per)),
+                x[:per].sum(dtype=torch.float64)).reshape(1)
+        if not checksum:
+            rows.append(s)
+            continue
+        key = str(x.device)
+        if key not in dev_w:
+            dev_w[key] = _weight_table().to(x.device)
+        w = dev_w[key]
+        acc = torch.zeros(2, dtype=torch.int64, device=x.device)
+        m = [1, 1]
+        for start in range(0, x.numel(), per):
+            r = _limbs(x[start:start + per])
+            m = [m[j] * _B[j] % _P for j in range(2)]
+            part = []
+            for j in range(2):
+                t = r * w[j, :r.numel()]                         # < 2^47
+                t.remainder_(_P)                                 # < P each: the sum stays below 2^51
+                part.append(t.sum() % _P)
+            acc = (acc + torch.stack(part) * torch.tensor(m, dtype=torch.int64, device=x.device)) % _P
+        rows.append(torch.cat([s, acc.to(torch.float64)]))
+    width = 3 if checksum else 1
+    return torch.stack(rows) if rows else torch.zeros((0, width), dtype=torch.float64)
+
+
 def restore_problems(components: dict | None) -> list[str]:
     """Components a restore did not bring back as saved: not restored, not saved
     although the run has one, or a digest mismatch. Empty means complete."""
     ok = ("match", "not saved", "loaded")
     return sorted(k for k, v in (components or {}).items() if not str(v).startswith(ok))
+
+
+def _shape_mismatch(name: str, saved, obj) -> str | None:
+    """Whether a saved model or optimizer state fits the object it is restored into:
+    the model's parameter and buffer names and shapes, the optimizer's parameter
+    groups and the number of parameters in each. None if it fits (or cannot be told)."""
+    try:
+        now = obj.state_dict()
+    except Exception:  # noqa: BLE001
+        return None
+    if name == "model" and isinstance(saved, dict):
+        a, b = set(saved), set(now)
+        if a != b:
+            return (f"saved for another model: {len(a - b)} saved entries the model lacks, {len(b - a)} model entries "
+                    f"not saved (e.g. {sorted(a ^ b)[:3]})")
+        bad = [k for k in a if torch.is_tensor(saved[k]) and torch.is_tensor(now[k]) and saved[k].shape != now[k].shape]
+        if bad:
+            return f"shapes differ from the model's for {len(bad)} entries (e.g. {sorted(bad)[:3]})"
+    if name == "optimizer" and isinstance(saved, dict) and "param_groups" in saved and "param_groups" in now:
+        sg = [len(g.get("params", [])) for g in saved["param_groups"]]
+        ng = [len(g.get("params", [])) for g in now["param_groups"]]
+        if sg != ng:
+            return f"saved for other parameter groups: {sg} parameters per group, the optimizer has {ng}"
+    return None
 
 
 def hash_path(path) -> dict:
@@ -147,7 +347,10 @@ class RunGuard:
             "runguard": __version__, "torch": torch.__version__, "run_name": run_name, "meta": meta or {},
             "world_size": self.world, "sharded": sharded, "replica_check": self.replica_check,
             "optimizer": type(optimizer).__name__, "in_step_invariants": self.integrity.in_step_supported,
-            "mode": self.cfg.mode,
+            "integrity": self.integrity.coverage(),
+            "replica_check_method": ("sum + bit-exact limb checksums" if self.cfg.replica_checksum else "sum")
+            if self.replica_check else None,
+            "mode": self.cfg.mode, "strict_restore": self._strict(None),
             "continues_log": self.audit is not None and self.audit.seq > 0,
             "config": self.cfg.to_dict()})
         self._ingest_rank_reports()
@@ -241,15 +444,30 @@ class RunGuard:
         return torch.stack([p.detach().sum(dtype=torch.float64) for p in ps]) if ps else torch.zeros(0, dtype=torch.float64)
 
     def _replica_mismatch(self) -> list[int]:
-        local = self._param_sums().to(self._device())
+        """Ranks whose parameters differ from rank 0's (replica_fingerprint: per-tensor
+        sums, and with `replica_checksum` exact checksums of every element's bits). A
+        mismatch is logged with the tensors that differ and in what."""
+        params = list(self.model.parameters())
+        local = replica_fingerprint(params, self.cfg.replica_checksum).to(self._device())
         bufs = [torch.empty_like(local) for _ in range(self.world)]
         self.dist.all_gather(bufs, local, group=self.pg)
         ref = bufs[0]
-        bad = []
+        bad, detail = [], {}
+        names = [self.names.get(id(q), f"param{i}") for i, q in enumerate(params)]
         for r, b in enumerate(bufs[1:], 1):
             same = (b == ref) | (torch.isnan(b) & torch.isnan(ref))
             if not bool(same.all()):
                 bad.append(r)
+                rows = (~same).any(dim=1).nonzero().flatten().tolist()
+                detail[str(r)] = {"tensors": [names[i] for i in rows[:20]], "n_tensors": len(rows),
+                                  "sum_differs": bool((~same[:, 0]).any()),
+                                  "checksum_differs": bool((~same[:, 1:]).any()) if same.shape[1] > 1 else None}
+        if bad:
+            self._flush()
+            self._write("replica_mismatch", self._step, {
+                "reference_rank": 0, "ranks": detail, "tensors_checked": len(params),
+                "method": "sum + bit-exact checksums" if self.cfg.replica_checksum else "sum only: misses "
+                          "permuted elements and changes that cancel"})
         return bad
 
     # -- training-loop API ---------------------------------------------------------------
@@ -376,9 +594,11 @@ class RunGuard:
             local["fingerprint"] = fp
         allr = self._gather_obj(local)
         verified = all(r["matches_last_checked_state"] is True and r["clean"] for r in allr)
+        cov = self.integrity.coverage()
         rec = {"step": int(step), "path": str(path), "sha256": [r["sha256"] for r in allr], "verified": verified,
                "why": "saved state equals the last integrity-checked, violation-free optimizer state on every rank"
-               if verified else "integrity check at this step not clean or not run (integrity_every > 1?)"}
+               if verified else "integrity check at this step not clean or not run (integrity_every > 1?)",
+               "integrity_level": cov["level"]}
         if manifest is not None:
             rec.update({"complete": manifest["complete"], "missing": manifest["missing"],
                         "components": manifest["components"]})
@@ -386,10 +606,21 @@ class RunGuard:
         while len(self._fps) > 5:
             self._fps.pop(next(iter(self._fps)))
         self.monitor.checkpoint(rec)
-        self._flush()
-        self._write("checkpoint", step, {"record": rec})
         by_rank = [r["fingerprint"] for r in allr] if self.sharded else None
-        return self.state_dict(rec, fp, by_rank)
+        state = self.state_dict(rec, fp, by_rank)
+        hashes = self._gather_obj(state["monitor_sha256"])
+        self._flush()
+        # the log records every rank's RunGuard-state hash: load_state_dict() accepts only state the log knows
+        self._write("checkpoint", step, {"record": rec, "monitor_sha256": hashes, "integrity": cov})
+        state["audit_anchor"] = self._gather_obj(self._anchor())[0]
+        return state
+
+    def _anchor(self) -> dict | None:
+        """The audit log's last record (rank 0): stored in each checkpoint, so a copy of the
+        checkpoint kept elsewhere pins the log up to there (`runguard verify --anchor`)."""
+        if self.audit is None or self.audit.seq == 0:
+            return None
+        return {"seq": self.audit.seq - 1, "hash": self.audit.head}
 
     def capture(self, step: int, path, *, model=None, optimizer=None, scheduler=None, scaler=None,
                 data_state=None, extra=None) -> dict:
@@ -484,9 +715,9 @@ class RunGuard:
         if inc is None or inc.status != "action_required":
             return {"ok": False, "action": None, "target": None, "checks": [], "reason": "no pending recovery"}
         checks = []
-        while True:
+        for _ in range(len(self.monitor.checkpoints) + 1):   # each failed target is rejected: this ends
             tgt = inc.rollback_to
-            if tgt is None:
+            if tgt is None or tgt.get("rejected"):
                 plan = {"ok": False, "target": None, "reason": "no usable checkpoint left: an operator must decide"}
                 break
             res = self._preflight(tgt)
@@ -498,17 +729,214 @@ class RunGuard:
             self._flush()
             self._write("checkpoint_rejected", tgt["step"], {"checkpoint_step": tgt["step"], "path": tgt["path"],
                                                               "why": res["why"]})
+        else:
+            plan = {"ok": False, "target": None, "reason": "no usable checkpoint left: an operator must decide"}
         plan.update({"incident": inc.id, "action": inc.action, "classification": inc.classification,
                      "checks": checks, "enforced": not self.monitor.shadow})
         self._flush()
         self._write("recovery_plan", self._step, plan)
         return plan
 
+    def resume_plan(self) -> dict:
+        """In a restarted process (after `exit_for_restart()`, a crash or a preemption),
+        before `load_checkpoint()` / `restore()` (call on every rank): what to resume
+        from, read from the audit log this RunGuard continues, since a new process has
+        no open incident for `plan_recovery()` to act on.
+
+        A rollback or restart the previous process decided but did not complete is
+        honoured: its target, or the next earlier checkpoint if that one fails. A `stop`
+        it decided stays a stop. Otherwise the latest checkpoint. Candidates are checked
+        as in `plan_recovery()` (files re-hashed; a changed one is rejected and the next
+        tried); in enforce mode only complete checkpoints with hashed files are
+        candidates. Returns {"ok", "target", "checks", "reason", "pending"}; logged as a
+        recovery plan."""
+        info = None
+        if self.rank == 0 and self.audit is not None:
+            info = self._log_targets()
+        info = self._gather_obj(info)[0] or {"candidates": [], "pending": None}
+        pending, checks, plan = info["pending"], [], None
+        if pending is not None and pending["action"] == "stop":
+            plan = {"ok": False, "target": None,
+                    "reason": f"the previous process decided stop (incident {pending['id']}): an operator decides"}
+        else:
+            for tgt in info["candidates"]:
+                res = self._preflight(tgt)
+                checks.append(res)
+                if res["ok"]:
+                    plan = {"ok": True, "target": tgt, "reason": ""}
+                    break
+                self._reject(tgt["step"], tgt["path"], res["why"])
+            if plan is None:
+                plan = {"ok": False, "target": None, "reason": (
+                    "no usable checkpoint in the audit log" + (
+                        " (enforce mode resumes only from complete checkpoints with hashed files)"
+                        if self.monitor.strict_targets else "") + ": an operator must decide")}
+        plan.update({"incident": pending["id"] if pending else None,
+                     "action": pending["action"] if pending else "resume",
+                     "classification": pending.get("classification") if pending else None,
+                     "checks": checks, "enforced": not self.monitor.shadow, "pending": pending,
+                     "restarted_process": True})
+        self._flush()
+        self._write("recovery_plan", self._step, plan)
+        return plan
+
+    def _log_targets(self) -> dict:
+        """From the audit log: its checkpoints (with file hashes, minus rejected ones) and
+        the recovery the last process decided but did not complete."""
+        ckpts, snaps, incidents, resolved = [], {}, {}, set()
+        find = lambda s, pth: next((c for c in reversed(ckpts) if c["step"] == s and _same_path(c["path"], pth)),  # noqa: E731
+                                   None)
+        for r in read(self.audit_path):
+            k, d = r["kind"], r["data"]
+            if k == "checkpoint":
+                ckpts.append(dict(d["record"]))
+                snaps[(d["record"]["step"], str(d["record"]["path"]))] = list(ckpts)
+            elif k == "checkpoint_file" and find(d["checkpoint_step"], d["path"]) is not None:
+                find(d["checkpoint_step"], d["path"])["file"] = d["file"]
+            elif k == "checkpoint_rejected" and find(d["checkpoint_step"], d["path"]) is not None:
+                find(d["checkpoint_step"], d["path"])["rejected"] = d["why"]
+            elif k == "incident":
+                incidents[d["id"]] = d
+            elif k == "restore":          # the monitor as it was when that checkpoint was saved
+                ckpts = list(snaps.get((d["checkpoint_step"], str(d["checkpoint_path"])), ckpts))
+            elif k == "resume":           # later checkpoints belong to the abandoned trajectory
+                resolved.update(d.get("resolves", []))
+                ckpts = [c for c in ckpts if c["step"] <= r["step"]]
+        pending = max((i for i in incidents.values() if i["status"] == "action_required" and i["id"] not in resolved
+                       and i["action"] in ("rollback", "restart", "stop")), key=lambda i: i["id"], default=None)
+        before = math.inf
+        if pending is not None:
+            before = (pending.get("rollback_to") or {}).get("step", -1)
+        ok = [c for c in ckpts if c["step"] <= before and c.get("during_incident") is None and not c.get("rejected")]
+        if self.monitor.strict_targets:
+            ok = [c for c in ok if c.get("complete") is True and (c.get("file") or {}).get("exists")]
+        tier = lambda c: 0 if c.get("verified") and c.get("complete") else 1 if c.get("verified") else 2  # noqa: E731
+        ok.sort(key=lambda c: (tier(c), -c["step"]))
+        keep = ("id", "action", "classification", "opened_step", "reason", "rollback_to")
+        return {"candidates": ok, "pending": {k: pending.get(k) for k in keep} if pending else None}
+
+    def _strict(self, strict: bool | None) -> bool:
+        if strict is not None:
+            return bool(strict)
+        if self.cfg.strict_restore is not None:
+            return bool(self.cfg.strict_restore)
+        return self.cfg.mode == "enforce"
+
+    def load_checkpoint(self, target: dict, *, map_location="cpu", weights_only: bool = True,
+                        require_hash: bool = True) -> dict:
+        """Load a single-file checkpoint for `restore()` (call on every rank), so that
+        what was checked is what is loaded: the file is read once, those bytes are
+        checked against the hash `checkpoint_saved()` recorded, and the same bytes are
+        unpickled. A file swapped or changed after `plan_recovery()`'s pre-flight
+        (a symlink re-pointed, a partial copy) is refused instead of loaded.
+
+        `target`: the plan from `plan_recovery()` or a checkpoint record. With
+        `weights_only` (the default) nothing but tensors, containers and NumPy arrays
+        can be unpickled; `weights_only=False` is arbitrary code execution for a
+        malicious file: use it only for checkpoints you trust. The whole file is held
+        in memory while it is unpickled. A refusal rejects the checkpoint and re-targets
+        the open incident, on every rank. A checkpoint directory (DeepSpeed) is loaded
+        by its framework: the pre-flight hash is its check."""
+        tgt = target if "path" in target else target.get("target")
+        if tgt is None:
+            raise CheckpointError(f"no checkpoint to load: {target.get('reason', 'no target')}")
+        err, obj = None, None
+        try:
+            p = Path(tgt["path"])
+            if not p.is_file():
+                raise CheckpointError(f"{p} is not a checkpoint file (directories are loaded by their framework)")
+            data = p.read_bytes()
+            f = tgt.get("file") or {}
+            if f.get("sha256"):
+                inner = hashlib.sha256(data).hexdigest()
+                if hashlib.sha256(f"{p.name}\0{inner}\n".encode()).hexdigest() != f["sha256"]:
+                    raise CheckpointError(f"checkpoint file changed since it was saved ({len(data)} bytes now, "
+                                          f"{f.get('bytes')} when saved)")
+            elif require_hash:
+                raise CheckpointError("no file hash was recorded for this checkpoint (call checkpoint_saved() after "
+                                      "saving), so its contents cannot be checked")
+            obj = _torch_load_weights_only(data, map_location) if weights_only else \
+                torch.load(io.BytesIO(data), map_location=map_location, weights_only=False)
+            del data
+        except CheckpointError as e:
+            err = str(e)
+        errs = [e for e in self._gather_obj(err) if e]
+        if errs:
+            why = "load refused: " + "; ".join(sorted(set(errs)))
+            self._reject(tgt["step"], tgt["path"], why)
+            raise CheckpointError(why)
+        return obj
+
+    def _reject(self, step, path, why: str) -> None:
+        self.monitor.reject_checkpoint(step, path, why)
+        self._flush()
+        self._write("checkpoint_rejected", step, {"checkpoint_step": step, "path": path, "why": why})
+
+    def _payload_problems(self, payload: dict, objs: dict, saved: dict, same_world: bool,
+                          expect_identical: bool) -> list[str]:
+        """Why this payload cannot be restored completely and exactly, found before
+        anything is loaded: a missing or unrestorable component, another world size or
+        CUDA device topology, or a component that differs from the manifest digest
+        recorded when it was saved (corrupted or edited)."""
+        probs = []
+        idx = lambda ds: self.rank if len(ds) == self.world else 0   # noqa: E731
+        for name, obj in objs.items():
+            if name not in payload:
+                if obj is not None:
+                    probs.append(f"{name}: the run has one, the checkpoint does not")
+            elif obj is None:
+                probs.append(f"{name}: saved, but no object was given to restore it into")
+            elif saved.get(name) and digest(payload[name]) != saved[name][idx(saved[name])]:
+                probs.append(f"{name}: differs from the digest recorded when it was saved")
+            else:
+                why = _shape_mismatch(name, payload[name], obj)
+                if why:
+                    probs.append(f"{name}: {why}")
+        if payload.get("world_size", self.world) != self.world:
+            probs.append(f"world size: saved with {payload.get('world_size')} ranks, running on {self.world} "
+                         f"(per-rank RNG and data positions cannot be mapped)")
+        for name in ("rng", "data"):
+            if name not in payload:
+                probs.append(f"{name}: not saved")
+            elif same_world:
+                st = payload[name][self.rank]
+                if saved.get(name) and digest(to_cpu(st)) != saved[name][idx(saved[name])]:
+                    probs.append(f"{name}: differs from the digest recorded when it was saved")
+                if name == "rng" and expect_identical:
+                    why = cuda_rng_mismatch(st)
+                    if why:
+                        probs.append(f"rng: {why}; the restored run could not repeat the original")
+        return probs
+
+    def _agree(self, probs: list[str]) -> list[str]:
+        """Every rank's problems, on every rank: all refuse together or none does."""
+        everyone = self._gather_obj(probs)
+        if self.world == 1:
+            return probs
+        return [f"rank {r}: {x}" for r, ps in enumerate(everyone) for x in ps]
+
     def restore(self, payload: dict, path=None, *, model=None, optimizer=None, scheduler=None, scaler=None,
-                reposition=None, expect_identical: bool = True, load_monitor: bool | None = None) -> dict:
+                reposition=None, expect_identical: bool = True, load_monitor: bool | None = None,
+                strict: bool | None = None) -> dict:
         """Load a `capture()` payload (call on every rank): every component given,
         this rank's RNG; verify each against its digest; then `on_resume()`.
-        Returns {"data": this rank's data_state, "components": checks, "resume": ...}.
+        Returns {"data": this rank's data_state, "components": checks, "incomplete": [...],
+        "verified": bool, "strict": bool, "resume": ...}.
+
+        Strict (default in enforce mode, `Config.strict_restore`): the restore must be
+        complete and verified before the incident it answers is closed. Checked before
+        loading: every component the run has is in the checkpoint and has an object to
+        go into, the world size and CUDA device topology match, and every component
+        equals its manifest digest. Checked after loading: every component reads back
+        as saved, and the optimizer state matches the fingerprint taken at save. Any
+        problem on any rank: the checkpoint is rejected, the incident re-targeted, and
+        `RestoreError` raised on every rank. Not strict: the restore goes ahead and the
+        problems are reported in `incomplete` (shadow mode's default).
+
+        A data pipeline is restored only as far as `data_state` captures it (sampler
+        position, epoch, your generators' states): RunGuard cannot see inside it. The
+        rollback check (the losses after the restore against the original run's) is
+        the end-to-end test of whether it was complete.
 
         `reposition(data_state)`, if given, is called before the RNG is restored:
         repositioning a data pipeline can consume the global RNG (a torch DataLoader
@@ -517,31 +945,49 @@ class RunGuard:
         dropout mask. Without it, reposition the data yourself from the returned
         `data` before training resumes, in a way that does not touch the global RNG.
         `expect_identical=False` if you changed something on purpose (the
-        rollback check is then skipped)."""
+        rollback check is then skipped, and a CUDA RNG topology change is accepted)."""
+        strict = self._strict(strict)
         rg = payload.get("runguard") or {}
         rec = rg.get("checkpoint") or {}
         step = int(payload.get("step", rec.get("step")))
         path = str(path) if path is not None else rec.get("path")
         model = self.model if model is None else model
         optimizer = self.opt if optimizer is None else optimizer
+        objs = {"model": model, "optimizer": optimizer, "scheduler": scheduler, "scaler": scaler}
         saved = rec.get("components") or {}
         same_world = payload.get("world_size", self.world) == self.world
+        if load_monitor is None:
+            load_monitor = self.monitor.n_steps == 0
+        if strict:
+            probs = self._payload_problems(payload, objs, saved, same_world, expect_identical)
+            if load_monitor and rg:
+                status, problem, _ = self._state_in_log(rg)
+                if status in ("mismatch", "unrecorded"):
+                    probs.append(f"runguard state: {problem}")
+            pre = self._agree(probs)
+            if pre:
+                self._reject(step, path, "restore refused before loading: " + "; ".join(pre))
+                raise RestoreError(pre)
 
         def check(name, obj) -> str:
             ds = saved.get(name)
             if not ds:
                 return "loaded (no digest saved)"
-            idx = self.rank if len(ds) == self.world else 0
-            return "match" if digest(obj) == ds[idx] else "MISMATCH: differs from what was saved"
+            mine = ds[self.rank if len(ds) == self.world else 0]
+            return "match" if digest(obj) == mine else "MISMATCH: differs from what was saved"
 
         out = {}
-        for name, obj in (("model", model), ("optimizer", optimizer), ("scheduler", scheduler), ("scaler", scaler)):
+        for name, obj in objs.items():
             if name not in payload:
                 out[name] = "not saved" if obj is None else "NOT SAVED: the run has one, the checkpoint does not"
             elif obj is None:
                 out[name] = "saved, not restored (no object given)"
             else:
-                obj.load_state_dict(payload[name])
+                try:
+                    obj.load_state_dict(payload[name])
+                except Exception as e:  # noqa: BLE001 - reported per component; strict mode refuses below
+                    out[name] = f"NOT restored: load_state_dict raised {type(e).__name__}: {str(e)[:300]}"
+                    continue
                 out[name] = check(name, obj.state_dict())
         data_state = None
         if "data" in payload:
@@ -558,18 +1004,51 @@ class RunGuard:
         if "rng" in payload:
             if same_world:
                 st = payload["rng"][self.rank]
-                notes = restore_rng(st)
-                out["rng"] = check("rng", st) + (f" ({'; '.join(notes)})" if notes else "")
+                probs = restore_rng(st)
+                base = check("rng", st)
+                if probs and expect_identical:
+                    out["rng"] = f"PARTIAL ({base}): {'; '.join(probs)}"
+                else:
+                    out["rng"] = base + (f" ({'; '.join(probs)}; accepted: expect_identical=False)" if probs else "")
             else:
                 out["rng"] = f"NOT restored: saved for {payload.get('world_size')} ranks, running on {self.world}"
         else:
             out["rng"] = "NOT SAVED"
-        if load_monitor is None:
-            load_monitor = self.monitor.n_steps == 0
+        fp_check = self._fingerprint_check(rec, self._saved_fingerprint(rg, rec))
+        problems = restore_problems(out) + ([] if fp_check.startswith("loaded state matches") else ["fingerprint"])
+        if strict:
+            post = self._agree([f"{k}: {out.get(k, fp_check)}" for k in problems])
+            if post:
+                self._reject(step, path, "restore refused after loading: " + "; ".join(post))
+                raise RestoreError(post, out, loaded=True)
         if load_monitor and rg:
-            self.load_state_dict(rg)
-        res = self.on_resume(step, path, expect_identical=expect_identical, components=out)
-        return {"data": data_state, "components": out, "incomplete": restore_problems(out), "resume": res}
+            self.load_state_dict(rg, require_logged=strict)
+        res = self.on_resume(step, path, expect_identical=expect_identical, components=out, _check=fp_check)
+        return {"data": data_state, "components": out, "incomplete": restore_problems(out),
+                "verified": res["verified"] and not restore_problems(out), "strict": strict, "resume": res}
+
+    def _saved_fingerprint(self, rg: dict, rec: dict) -> dict | None:
+        """This rank's optimizer-state fingerprint taken when checkpoint `rec` was saved:
+        from memory, or from the RunGuard state stored in the checkpoint."""
+        if rec and (rec.get("step"), rec.get("path")) in self._fps:
+            return self._fps[(rec["step"], rec["path"])]
+        by_rank = rg.get("fingerprints_by_rank")
+        if by_rank and rg.get("world_size", len(by_rank)) == self.world and self.rank < len(by_rank):
+            return by_rank[self.rank]
+        if rg.get("rank", self.rank) == self.rank or not self.sharded:
+            return rg.get("fingerprint")   # this rank's own, or replicas (identical state)
+        return None                        # another rank's partition: the per-rank sha256 in the record
+
+    def _fingerprint_check(self, rec: dict | None, saved: dict | None) -> str:
+        fp_now = self.integrity.fingerprint()
+        if saved is not None:
+            diff = compare_fingerprints(saved["tensors"], fp_now["tensors"])
+            return "loaded state matches the saved fingerprint" if not diff else \
+                f"loaded state differs from the saved fingerprint in {len(diff)} tensors: {diff[:5]}"
+        if rec and self.rank < len(rec.get("sha256", [])):
+            return ("loaded state matches the saved fingerprint (exact)" if rec["sha256"][self.rank] == fp_now["sha256"]
+                    else "loaded state's fingerprint differs from the saved one (exact sha256 compare)")
+        return "no fingerprint recorded for this checkpoint"
 
     def state_dict(self, checkpoint: dict | None = None, fingerprint: dict | None = None,
                    fingerprints_by_rank: list | None = None) -> dict:
@@ -581,24 +1060,53 @@ class RunGuard:
                 "checkpoint": checkpoint, "fingerprint": fingerprint, "fingerprints_by_rank": fingerprints_by_rank,
                 "rank": self.rank, "world_size": self.world}
 
-    def load_state_dict(self, sd: dict) -> None:
-        """Restore the policy / detector saved with a checkpoint (new process).
-        Only load state you saved yourself: it is a pickle."""
-        if hashlib.sha256(sd["monitor"]).hexdigest() != sd["monitor_sha256"]:
-            raise ValueError("RunGuard state does not match its hash")
-        mon = pickle.loads(sd["monitor"])
-        known = max([i.id for i in self.monitor.incidents] + [0])
-        logged = self._max_logged_incident()
-        mon.next_id = max(mon.next_id, known + 1, logged + 1)
-        self.monitor = mon
+    def _state_in_log(self, sd: dict) -> tuple[str, str | None, dict]:
+        """Whether RunGuard state `sd` is the one the audit log recorded for its checkpoint.
+        Returns (status, problem, the log's record); status is "recorded", "no_log" (no
+        audit log to ask), "unrecorded" (the log has no record of it: another run's
+        checkpoint, a fresh log) or "mismatch" (not what the log recorded, or not its own
+        hash). Collective: call on every rank."""
         rec = sd.get("checkpoint") or {}
-        by_rank = sd.get("fingerprints_by_rank")
-        if by_rank and sd.get("world_size", len(by_rank)) == self.world and self.rank < len(by_rank):
-            fp = by_rank[self.rank]
-        elif sd.get("rank", self.rank) == self.rank or not self.sharded:
-            fp = sd.get("fingerprint")  # this rank's own, or replicas (identical state)
-        else:
-            fp = None  # another rank's partition: fall back to the per-rank sha256 in the record
+        if hashlib.sha256(sd["monitor"]).hexdigest() != sd["monitor_sha256"]:
+            return "mismatch", "RunGuard state does not match its own hash", {}
+        mine = (self.audit is not None,
+                self._checkpoint_from_log(rec.get("step"), rec.get("path")) if rec else None) \
+            if self.rank == 0 else None
+        has_log, logged = self._gather_obj(mine)[0]
+        logged = logged or {}
+        known = logged.get("monitor_sha256")
+        if not has_log:
+            return "no_log", None, logged
+        if not known:
+            return "unrecorded", (f"the audit log has no record of the RunGuard state for checkpoint step "
+                                  f"{rec.get('step')}: it was not saved by this run"), logged
+        if sd["monitor_sha256"] not in known:
+            return "mismatch", (f"RunGuard state in this checkpoint is not the one the audit log recorded for it "
+                                f"(step {rec.get('step')})"), logged
+        return "recorded", None, logged
+
+    def load_state_dict(self, sd: dict, *, require_logged: bool | None = None) -> None:
+        """Restore the policy / detector saved with a checkpoint (new process).
+
+        The state is a pickle, so it is loaded only if (1) it matches its own hash,
+        (2) the audit log recorded that hash for this checkpoint, and (3) it references
+        nothing but RunGuard's own state classes, deque and NumPy arrays
+        (`_StateUnpickler`), so a crafted pickle cannot run code. A state the log
+        recorded differently is always refused. A state the log has no record of
+        (another run's checkpoint, a fresh log) is refused when `require_logged`
+        (default: strict restore, i.e. enforce mode), else loaded and logged as such.
+        Without an audit log (2) cannot be checked. The checkpoint file itself is a
+        torch pickle: load it with `load_checkpoint()` (weights_only)."""
+        require_logged = self._strict(None) if require_logged is None else require_logged
+        status, problem, logged = self._state_in_log(sd)
+        if status == "mismatch" or (status == "unrecorded" and require_logged):
+            raise ValueError(problem + ": refusing to load it")
+        rec = sd.get("checkpoint") or {}
+        mon = _load_state(sd["monitor"])
+        known_id = max([i.id for i in self.monitor.incidents] + [0])
+        mon.next_id = max(mon.next_id, known_id + 1, self._max_logged_incident() + 1)
+        self.monitor = mon
+        fp = self._saved_fingerprint(sd, rec)
         if fp is not None and rec:
             self._fps[(rec["step"], rec["path"])] = fp
         ref = None
@@ -610,7 +1118,29 @@ class RunGuard:
         self._prev_key = None
         self._flush()
         self._write("restore", rec.get("step"), {"checkpoint_step": rec.get("step"), "checkpoint_path": rec.get("path"),
-                                                  "monitor_sha256": sd["monitor_sha256"], "reference": ref})
+                                                  "monitor_sha256": sd["monitor_sha256"], "state_in_log": status,
+                                                  "reference": ref})
+        # the state was pickled before the file was hashed: re-attach the hash the log holds, so
+        # this checkpoint stays a usable (hashed) recovery target in the new process
+        info = logged.get("file")
+        if rec and info:
+            self.monitor.checkpoint_file(rec["step"], rec["path"], info)
+            self._write("checkpoint_file", rec["step"], {"checkpoint_step": rec["step"], "path": rec["path"],
+                                                         "file": info, "from_log": True})
+
+    def _checkpoint_from_log(self, step, path) -> dict | None:
+        """What the audit log recorded for checkpoint (step, path): RunGuard-state hashes and file hash."""
+        if self.audit is None:
+            return None
+        out = None
+        for r in read(self.audit_path):
+            d = r["data"]
+            if r["kind"] == "checkpoint" and d["record"]["step"] == step and _same_path(d["record"]["path"], path):
+                out = {"monitor_sha256": d.get("monitor_sha256"), "file": None}
+            elif out is not None and r["kind"] == "checkpoint_file" and d["checkpoint_step"] == step and \
+                    _same_path(d["path"], path):
+                out["file"] = d["file"]
+        return out
 
     def _reference_from_log(self, step: int, path: str) -> list | None:
         """The losses logged after checkpoint (step, path) in the run that saved
@@ -644,22 +1174,15 @@ class RunGuard:
         return m
 
     def on_resume(self, step: int, path: str | None = None, expect_identical: bool = True,
-                  components: dict | None = None) -> dict:
+                  components: dict | None = None, _check: str | None = None) -> dict:
         """After loading model + optimizer from a checkpoint: verify the loaded
         state against the fingerprint taken when it was saved, close the
         incident that asked for it, and start the rollback check (the next
-        losses against the original run's). `restore()` calls this."""
+        losses against the original run's). `restore()` calls this, after its
+        own checks; called directly, nothing is refused: `verified` reports it."""
         rec = next((c for c in reversed(self.monitor.checkpoints) if path is not None and c["path"] == str(path)), None)
-        fp_now = self.integrity.fingerprint()
-        check = "no fingerprint recorded for this checkpoint"
-        saved = self._fps.get((rec["step"], rec["path"])) if rec else None
-        if saved is not None:
-            diff = compare_fingerprints(saved["tensors"], fp_now["tensors"])
-            check = "loaded state matches the saved fingerprint" if not diff else \
-                f"loaded state differs from the saved fingerprint in {len(diff)} tensors: {diff[:5]}"
-        elif rec is not None and self.rank < len(rec.get("sha256", [])):
-            check = ("loaded state matches the saved fingerprint (exact)" if rec["sha256"][self.rank] == fp_now["sha256"]
-                     else "loaded state's fingerprint differs from the saved one (exact sha256 compare)")
+        check = _check if _check is not None else \
+            self._fingerprint_check(rec, self._fps.get((rec["step"], rec["path"])) if rec else None)
         checks = self._gather_obj(check)
         ok = all(c.startswith("loaded state matches") for c in checks)
         self.integrity.reset()  # the state was rewritten by the restore: not a between-step change
@@ -680,17 +1203,39 @@ class RunGuard:
         return data
 
     # -- end -------------------------------------------------------------------------------
+    def _summary(self) -> dict:
+        mon = self.monitor
+        return {"steps": mon.n_steps, "alarms": mon.n_alarms, "incidents": len(mon.incidents),
+                "open_incident": mon.open.id if mon.open else None,
+                "final_action": self.decision.action if self.decision else None,
+                "integrity_checked_steps": self.integrity.checked_steps,
+                "integrity_violations": len(self.integrity.violations),
+                "integrity": self.integrity.coverage()}
+
+    def exit_for_restart(self, report: dict | None = None, code: int = EXIT_RESTART) -> None:
+        """End this process so that an external supervisor restarts the job: torchrun
+        (`--max-restarts`), Slurm (`--requeue`), a Kubernetes Job, TorchElastic.
+
+        RunGuard diagnoses a dead or hung rank (liveness.py) but cannot make a process
+        group whose collective is blocked usable again, and it restarts nothing. This
+        flushes the audit log, records why (`report`, e.g. a stall or failure report),
+        and calls `os._exit(code)`: no Python cleanup, because a normal exit can block
+        forever in the process group's destructor. The restarted job, on the same audit
+        log, resumes with `resume_plan()` / `load_checkpoint()` / `restore()`."""
+        try:
+            self._flush()
+            self._write("close", self._step, self._summary() | {"exit_for_restart": True, "exit_code": int(code),
+                                                                 "report": report})
+            if self.audit is not None:
+                self.audit.close()
+        finally:
+            os._exit(int(code))
+
     def close(self, report: bool = True) -> Path | None:
         if self.closed:
             return None
         self._flush()
-        mon = self.monitor
-        summary = {"steps": mon.n_steps, "alarms": mon.n_alarms, "incidents": len(mon.incidents),
-                   "open_incident": mon.open.id if mon.open else None,
-                   "final_action": self.decision.action if self.decision else None,
-                   "integrity_checked_steps": self.integrity.checked_steps,
-                   "integrity_violations": len(self.integrity.violations)}
-        self._write("close", self._step, summary)
+        self._write("close", self._step, self._summary())
         if self.liveness is not None:
             self.liveness.stop()
         self.integrity.remove()

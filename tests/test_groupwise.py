@@ -5,11 +5,21 @@ against a stand-in engine."""
 import copy
 import math
 
+import pytest
 import torch
 
 from runguard import Config, RunGuard
 from runguard.audit import read, replay
+from runguard.guard import RestoreError
 from runguard.integrations.deepspeed import DeepSpeedGuard, base_optimizer
+
+
+def inmem(c):
+    """Checkpoints kept in memory, registered with on_checkpoint(): no complete state, no file
+    hash. Enforce mode recovers only to complete, hashed checkpoints (require_complete_target),
+    so these tests, about other things, opt out."""
+    c.policy.require_complete_target = False
+    return c
 
 
 class GroupwiseStepper:
@@ -61,7 +71,7 @@ def loop(guard, model, wrapper, w, steps, corrupt=None):
 
 def test_groupwise_stepping_is_one_training_step(tmp_path):
     model, base, w = setup()
-    g = RunGuard(model, base, Config.small_run(burn_in=200, stats_every=5, mode="enforce"), audit_path=tmp_path / "a.jsonl")
+    g = RunGuard(model, base, inmem(Config.small_run(burn_in=200, stats_every=5, mode="enforce")), audit_path=tmp_path / "a.jsonl")
     ds = loop(g, model, GroupwiseStepper(base), w, 600)
     assert not any(d.halt for d in ds)
     assert g.integrity.n == 600 and g.integrity.checked_steps == 600 and not g.integrity.violations
@@ -74,7 +84,7 @@ def test_groupwise_stepping_is_one_training_step(tmp_path):
 
 def test_groupwise_between_step_corruption_in_second_group_is_caught(tmp_path):
     model, base, w = setup()
-    g = RunGuard(model, base, Config.small_run(burn_in=200, mode="enforce"), audit_path=tmp_path / "a.jsonl")
+    g = RunGuard(model, base, inmem(Config.small_run(burn_in=200, mode="enforce")), audit_path=tmp_path / "a.jsonl")
     bias = list(model.parameters())[3]  # "2.bias", in the no-decay group
 
     def corrupt(step, opt):
@@ -150,7 +160,7 @@ def test_deepspeed_wrapper_boundaries_overflow_and_checkpoints(tmp_path):
     eng = FakeEngine(model, base, accum=2)
     eng.overflow_at = {250}
     assert base_optimizer(eng) is base
-    guard = DeepSpeedGuard(eng, Config.small_run(burn_in=200, stats_every=5, mode="enforce"), audit_path=tmp_path / "a.jsonl")
+    guard = DeepSpeedGuard(eng, inmem(Config.small_run(burn_in=200, stats_every=5, mode="enforce")), audit_path=tmp_path / "a.jsonl")
     gen = torch.Generator().manual_seed(1)
     decisions = []
     for micro in range(2 * 400):
@@ -175,7 +185,7 @@ def test_deepspeed_wrapper_boundaries_overflow_and_checkpoints(tmp_path):
     eng2 = FakeEngine(eng2_model, eng2_base)
     eng2.saved = eng.saved
     guard.close(report=False)
-    g2 = DeepSpeedGuard(eng2, Config.small_run(burn_in=200, stats_every=5, mode="enforce"), audit_path=tmp_path / "a.jsonl")
+    g2 = DeepSpeedGuard(eng2, inmem(Config.small_run(burn_in=200, stats_every=5, mode="enforce")), audit_path=tmp_path / "a.jsonl")
     gen2 = torch.Generator()
     g2.load_checkpoint("ckpt", tag="global_step300", reposition=lambda d: gen2.set_state(d["gen"]))
     assert eng2.global_steps == 300 and torch.equal(gen2.get_state(), at300)
@@ -189,12 +199,27 @@ def test_deepspeed_wrapper_boundaries_overflow_and_checkpoints(tmp_path):
     assert replay(read(tmp_path / "a.jsonl")).ok
     assert math.isfinite(decisions[-1].step)
 
+    # strict (enforce mode): a checkpoint whose model state is not what was saved is refused
+    m, o, gs, cs = eng.saved[("ckpt", "global_step300")]
+    m = {k: v + 1.0 if i == 0 else v for i, (k, v) in enumerate(m.items())}
+    eng3_model, eng3_base, _ = setup(seed=4)
+    eng3 = FakeEngine(eng3_model, eng3_base)
+    eng3.saved = {("ckpt", "global_step300"): (m, o, gs, cs)}
+    g3 = DeepSpeedGuard(eng3, inmem(Config.small_run(burn_in=200, stats_every=5, mode="enforce")),
+                        audit_path=tmp_path / "a.jsonl")
+    with pytest.raises(RestoreError) as e:
+        g3.load_checkpoint("ckpt", tag="global_step300", reposition=lambda d: None)
+    assert any(x.startswith("model: MISMATCH") for x in e.value.problems) and e.value.loaded
+    assert "restore refused" in [r for r in read(tmp_path / "a.jsonl") if r["kind"] == "checkpoint_rejected"][-1][
+        "data"]["why"]
+    g3.close(report=False)
+
 
 def test_sharded_checkpoint_saved_by_another_rank_still_verifies(tmp_path):
     """DeepSpeed stores client_state from rank 0 only: under ZeRO every other
     rank must verify its own partition against its own fingerprint."""
     model, base, w = setup()
-    cfg = Config.small_run(burn_in=50, mode="enforce")
+    cfg = inmem(Config.small_run(burn_in=50, mode="enforce"))
     guard = RunGuard(model, base, cfg, audit_path=tmp_path / "a.jsonl", sharded=True)
     loop(guard, model, GroupwiseStepper(base), w, 30)
     path = str(tmp_path / "ck")
