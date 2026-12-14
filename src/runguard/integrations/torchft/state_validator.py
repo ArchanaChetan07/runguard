@@ -65,6 +65,17 @@ def build_manifest(guard, group_id: str, torchft_step: int | None, attempt: int,
             "runguard": _version()}
 
 
+def initial_manifest(guard, group_id: str, torchft_step: int | None, scheduler=None) -> dict:
+    """The manifest before the first committed step: the initial state's fingerprint (one pass
+    over the tensors, at start-up). TorchFT's initial sync (`init_sync`) heals the other groups
+    from this state at step 0; nothing has run on it yet, so there is nothing to have failed."""
+    fp = guard.integrity.fingerprint()
+    return {"format": MANIFEST_FORMAT, "group_id": str(group_id), "torchft_step": torchft_step, "attempt": 0,
+            "optimizer_step": guard.integrity.n, "clean": True, "initial": True, "tensors": fp["tensors"],
+            "scheduler_sha256": digest(scheduler.state_dict()) if scheduler is not None else None,
+            "runguard": _version()}
+
+
 def _version() -> str:
     from ... import __version__
     return __version__

@@ -41,6 +41,13 @@ class HealState:
         try:
             self._load(sd)
         except Exception as e:  # noqa: BLE001 - never raise into TorchFT; refuse the heal instead
+            import traceback
+            tb = traceback.format_exc(limit=8)
+            try:
+                a.coord.record(Event("heal_error", a.attempt, a._torchft_step(), key=type(e).__name__,
+                                     data={"error": f"{type(e).__name__}: {e}"[:500], "traceback": tb[-2000:]}))
+            except Exception:  # noqa: BLE001
+                pass
             a._report(HealVerificationError([f"heal handling raised {type(e).__name__}: {e}"]))
 
     def _load(self, sd: dict) -> None:

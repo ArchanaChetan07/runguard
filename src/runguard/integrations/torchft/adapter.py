@@ -38,7 +38,7 @@ from .config import TorchFTConfig
 from .coordinator import RecoveryCoordinator
 from .events import HALTED, Event, RecoveryState
 from .exceptions import RunGuardVeto, TorchFTHalt, TorchFTIntegrationError
-from .state_validator import build_manifest, precommit_problems
+from .state_validator import build_manifest, initial_manifest, precommit_problems
 
 S = RecoveryState
 JOB_WIDE = ("rollback", "stop")
@@ -98,6 +98,8 @@ class TorchFTGuard:
         self.coord = RecoveryCoordinator(guard, manager, config,
                                          initial=S.RECOVERY_REQUESTED if pending else S.HEALTHY)
         self.heal = HealState(self)
+        if not pending:      # a fresh group can serve TorchFT's initial sync; a group waiting for a heal cannot
+            self.heal.manifest = initial_manifest(guard, config.group_id, self._torchft_step(), scheduler)
         if register_state:
             manager.register_state_dict_fn(config.state_key, self.heal.load, self.heal.state)
         guard._write("torchft_header", None, {"group_id": config.group_id, "config": config.to_dict(),

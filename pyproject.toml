@@ -35,6 +35,8 @@ Issues = "https://github.com/ArchanaChetan07/runguard/issues"
 [project.optional-dependencies]
 report = ["matplotlib>=3.7"]
 deepspeed = ["deepspeed>=0.14"]
+# TorchFT: Linux only; the nightly RunGuard was tested with (docs/distributed_validation.md)
+torchft = ["torchft-nightly==2026.12.11; sys_platform == 'linux'"]
 test = ["pytest>=7", "pandas>=2"]
 
 [project.scripts]
