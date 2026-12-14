@@ -201,11 +201,19 @@ anytime-valid property of your run.
 
 Details are in [Results](#3-false-positive-rate).
 
-*Not measured yet.*
-- False alarms under deliberate drift: schedule changes, data-mixture shifts.
-- Comparisons at matched false-alarm rates with simple baselines: a rolling MAD threshold, EWMA,
-  Page-Hinkley and CUSUM.
-- Rates at production step times and model sizes.
+*Measured since: drift and baselines* ([docs/detector_evaluation.md](docs/detector_evaluation.md), small
+models on one workstation). The numbers are reported whichever detector they favour.
+- Under deliberate drift (LR step decay, cosine restarts, a long warmup, data-mixture shifts, label-noise
+  ramps; 324,000 steps), RunGuard raised 31 false alarms per million steps (95% CI 15 to 57), with no
+  would-be halt. Cosine restarts and an abrupt mixture shift each ran at 74 per million, above the
+  50-per-million target (their intervals include it).
+- At matched false-alarm rates on loss and gradient norm, over 216 injected faults: CUSUM and
+  Page-Hinkley detected 80%, RunGuard's detector 62%, its whole policy 75%, EWMA 59% and a rolling MAD
+  threshold 39%. The largest gap is a 3x learning rate: CUSUM caught 75%, RunGuard 17%. At the same
+  thresholds, CUSUM raised twice RunGuard's false alarms under drift, mostly at LR restarts.
+
+*Not measured yet.* Rates at production step times and model sizes. The per-hour figures in the
+evaluation convert measured per-step rates.
 
 Calibrate and measure on stable stretches of your own runs, in shadow mode, before relying on a
 rate.

@@ -1,0 +1,6 @@
+mlp_noise_ramp_s0 step 0 loss 0.0183 continue 0s
+mlp_noise_ramp_s0 step 2000 loss 0.0158 continue 32s
+mlp_noise_ramp_s0 step 4000 loss 0.0365 continue 66s
+mlp_noise_ramp_s0 step 6000 loss 0.0781 continue 101s
+mlp_noise_ramp_s0 step 8000 loss 0.1601 continue 139s
+{"kind": "drift", "arch": "mlp", "scenario": "noise_ramp", "seed": 0, "device": "cpu", "steps": 10000, "seconds": 178, "seconds_per_step": 0.0178174889087677, "burn_in": 1000, "corpus": null, "second_source": "second random teacher", "alarms": 0, "incidents": [], "would_halt": [], "integrity_violations": 0, "integrity_checked_steps": 10000, "checkpoints": 9, "checkpoints_verified": 9, "final_loss": 0.24370458722114563}

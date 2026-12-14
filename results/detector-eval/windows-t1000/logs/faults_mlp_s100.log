@@ -1,0 +1,8 @@
+mlp_s100 clean: max loss 0.0145 final 0.0095 22s
+mlp_s100 shard_1: max loss 0.0144 final 0.0095 26s
+mlp_s100 shard_5: max loss 0.0171 final 0.0095 29s
+mlp_s100 shard_20: max loss 0.0171 final 0.0096 32s
+mlp_s100 lr_3: max loss 0.0151 final 0.0099 36s
+mlp_s100 lr_10: max loss 0.0179 final 0.0101 39s
+mlp_s100 lr_30: max loss 324.7637 final 0.0106 42s
+{"kind": "faults", "arch": "mlp", "seed": 100, "device": "cpu", "fork": 2767, "horizon": 500, "steps_trained": 6267, "seconds": 42, "seconds_per_step": 0.00673673543630271, "schedule_steps": 10000, "corpus": null, "faults": ["shard_1", "shard_5", "shard_20", "lr_3", "lr_10", "lr_30"], "segments": {"clean": {"nonfinite_loss": 0, "loss_at_fork": 0.010176864452660084, "max_loss": 0.01449662633240223, "final_loss": 0.009547894820570946}, "shard_1": {"nonfinite_loss": 0, "loss_at_fork": 0.013236167840659618, "max_loss": 0.014383507892489433, "final_loss": 0.009541602805256844}, "shard_5": {"nonfinite_loss": 0, "loss_at_fork": 0.013236167840659618, "max_loss": 0.017119893804192543, "final_loss": 0.009545328095555305}, "shard_20": {"nonfinite_loss": 0, "loss_at_fork": 0.013236167840659618, "max_loss": 0.017119893804192543, "final_loss": 0.009567094966769218}, "lr_3": {"nonfinite_loss": 0, "loss_at_fork": 0.010176864452660084, "max_loss": 0.015070376917719841, "final_loss": 0.009871002286672592}, "lr_10": {"nonfinite_loss": 0, "loss_at_fork": 0.010176864452660084, "max_loss": 0.017929475754499435, "final_loss": 0.010051351971924305}, "lr_30": {"nonfinite_loss": 0, "loss_at_fork": 0.010176864452660084, "max_loss": 324.76373291015625, "final_loss": 0.010648743249475956}}}

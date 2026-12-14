@@ -560,6 +560,18 @@ def _hours(rt: dict, st: float) -> str:
     return f"{rt['steps'] / rt['events'] * st / 3600:,.1f} h"
 
 
+def change_points(scenario: str, n: int) -> list[int]:
+    """Steps at which a drift scenario changes abruptly (detector_runs.scenario_fns)."""
+    if scenario == "step_decay":
+        return [int(math.ceil(0.4 * n)), int(math.ceil(0.7 * n))]
+    if scenario == "cosine_restarts":
+        cycle = (n - 500) / 4
+        return [int(math.ceil(500 + k * cycle)) for k in (1, 2, 3)]
+    if scenario == "mixture_shift":
+        return [int(math.ceil(0.5 * n))]
+    return []
+
+
 def report_lines(res: dict) -> list[str]:
     S, cal, th = res["settings"], res["calibration"], res["thresholds"]
     ops = res["operating_points"]
@@ -637,6 +649,51 @@ def report_lines(res: dict) -> list[str]:
     add(f"- **At the design target** (thresholds allowing {S['target_per_1k']} alarms per 1000 calibration "
         "steps; RunGuard's detector is unchanged), these are the detection rates:")
     add("  " + "; ".join(f"{NAMES[d]} {_pct(ft[d]['detection_rate'])}" for d in DETECTORS) + ".")
+    add("")
+
+    # ---- findings
+    add("## Findings")
+    add("")
+    fm = m["faults"]
+    pol = m["policy_on_faults"]
+    halts = {f: sum(1 for p in pol[f] if p["halt_delay"] is not None) for f in pol}
+    cu = sum(m["drift_by_scenario"][sc]["cusum"]["events"] for sc in SCENARIOS if sc != "clean")
+    rgo = sum(m["drift_by_scenario"][sc]["runguard_detector"]["events"] for sc in SCENARIOS if sc != "clean")
+    add(f"1. **Under drift, RunGuard stays near its design target but not below it in every scenario.** "
+        f"Pooled over the six drift scenarios, the deployed detector raised {drift_rt['per_1m']:.0f} false "
+        f"alarms per million steps. The clean control runs on the same models raised "
+        f"{clean_ctrl['alarms']['events']}. The two abrupt changes, `cosine_restarts` and `mixture_shift`, "
+        f"each ran at {di['cosine_restarts']['alarms']['per_1m']:.0f} and "
+        f"{di['mixture_shift']['alarms']['per_1m']:.0f} per million: above the 50-per-million target, though "
+        "the intervals include it. Some alarms were not at a change point (incident table below): an alarm "
+        "under drift is not always caused by the drift. No drift run produced a would-be halt; every incident "
+        "was classified `benign_fluctuation` or `recoverable_spike`, with the action `continue`.")
+    add(f"2. **At matched false-alarm rates, CUSUM and Page-Hinkley detect more of the injected faults than "
+        f"RunGuard's detector.** Pooled, they detect {_pct(fa['cusum']['detection_rate'])} and "
+        f"{_pct(fa['page_hinkley']['detection_rate'])}, against {_pct(fa['runguard_detector']['detection_rate'])} "
+        f"for RunGuard's detector and {_pct(fa['runguard_policy']['detection_rate'])} for its whole policy. "
+        f"The largest gap is the mildest fault, `lr_3`: CUSUM {_pct(fm['lr_3']['cusum']['detection_rate'])}, "
+        f"RunGuard {_pct(fm['lr_3']['runguard_detector']['detection_rate'])}. The rolling MAD threshold and "
+        "EWMA detect fewer than RunGuard's detector.")
+    add(f"3. **The trade-off is drift.** On the same drift series, at the same matched thresholds, CUSUM "
+        f"raised {cu} alarm events and RunGuard's detector {rgo}. Most of CUSUM's came from `cosine_restarts` "
+        f"({m['drift_by_scenario']['cosine_restarts']['cusum']['events']}). Accumulating a small, persistent "
+        "shift is what makes CUSUM and Page-Hinkley sensitive to a mild LR fault, and it is also what makes "
+        "them alarm on an LR restart. The calibration split, which has no drift, does not show this.")
+    add(f"4. **RunGuard's detector alone never caught a single corrupted batch** (`shard_1`: "
+        f"{_pct(fm['shard_1']['runguard_detector']['detection_rate'])}). One extreme step is one e-value, "
+        "and the Shiryaev-Roberts statistic needs more evidence than that to cross 20,000. The policy's "
+        f"loss-excursion rule caught {_pct(fm['shard_1']['runguard_policy']['detection_rate'])} of them, at "
+        "delay 0. RunGuard as shipped relies on that rule for isolated spikes.")
+    add(f"5. **The policy's decisions matched the faults' kinds.** Corrupted shards were classified "
+        f"`recoverable_spike` or `benign_fluctuation`, with no would-be halt in "
+        f"{sum(len(pol[f]) for f in ('shard_1', 'shard_5', 'shard_20'))} continuations. A 10× or 30× learning "
+        f"rate led to a would-be rollback in {halts['lr_10']} and {halts['lr_30']} of 36 continuations "
+        f"respectively, about 300 steps after the fault (the `patience` of `small_run()`). The baselines "
+        "only alarm: they have no such step.")
+    add("6. **The matched thresholds held out of sample.** On the evaluation split's clean steps, every "
+        "detector stayed at one or two alarm events (section 2). That is the same rate as on the calibration "
+        "split, within the intervals.")
     add("")
 
     # ---- setup
@@ -768,13 +825,16 @@ def report_lines(res: dict) -> list[str]:
     add("")
     details = [(r, i) for r in drift_rows for i in r["inloop_incident_detail"]]
     if details:
-        add("Every incident on the drift runs (step opened, trigger, classification, recommended action, "
-            "shadow-mode outcome):")
+        add("Every incident on the drift runs. The last column gives the steps since the scenario's most "
+            "recent abrupt change, if one came before the incident. Those changes are the LR drops, the "
+            "restarts and the mixture switch. The ramps have no single change point.")
         add("")
-        add("| run | step | trigger | classification | action | outcome |")
+        add("| run | step opened | trigger | classification | action | after the change |")
         add("|---|---|---|---|---|---|")
         for r, i in details:
-            add(f"| `{r['arch']}` `{r['scenario']}` | {i[1]} | {i[2]} | {i[3]} | {i[4]} | {i[5] or ''} |")
+            cp = [c for c in change_points(r["scenario"], S["drift_steps"]) if c <= i[1]]
+            add(f"| `{r['arch']}` `{r['scenario']}` | {i[1]} | {i[2]} | {i[3]} | {i[4]} | "
+                f"{f'{i[1] - cp[-1]} steps (change at {cp[-1]})' if cp else '-'} |")
         add("")
     add("### All detectors on the same drift series (offline, loss and gradient norm)")
     add("")
@@ -890,7 +950,7 @@ def report_lines(res: dict) -> list[str]:
     # ---- limits
     add("## Limits")
     add("")
-    add("- **Small models, one machine.** Models of 0.05-0.8 M parameters, at most 10,000 steps. Production "
+    add("- **Small models, one machine.** Models of 0.06 to 1.0 million parameters, at most 10,000 steps. Production "
         "step times and model sizes were not run. The per-hour figures convert measured per-step rates; "
         "they are not measurements at those step times.")
     add("- **Few runs per cell.** There is one seed per drift scenario and architecture, and six seeds per "
