@@ -241,6 +241,7 @@ class AdamIntegrity:
         self._index: dict[int, tuple[int, int]] = {}
         self._step_state: dict = {}     # n -> {"clean_before", "violations", "gsq", "vsum", "finite"}
         self._last_checked: int | None = None
+        self._prechecked: int | None = None   # optimizer step whose recorded state precheck() compared
         # the optimizer's class or a base class (subclasses of AdamW etc. keep its update rule)
         self._classes = {c.__name__ for c in type(optimizer).__mro__}
         self.in_step_supported = bool(self._classes & ADAM_FAMILY)
@@ -299,6 +300,7 @@ class AdamIntegrity:
         self.flush()
         self._post.clear()
         self._depth = 0
+        self._prechecked = None
 
     def outside_step(self) -> None:
         """Call between optimizer steps: clears the nesting depth left by a step()
@@ -526,7 +528,7 @@ class AdamIntegrity:
                                                  "gsq": 0.0, "vsum": 0.0, "finite": None})
             pre = pre_s.fetch() if pre_s else {}
             post = post_s.fetch() if post_s else {}
-            if check:
+            if check and self._prechecked != n - 1:    # precheck() already compared this state
                 self._between(n, pre, st)
             if post:
                 fin = all(math.isfinite(v) for e in post.values() for k, v in e.items() if isinstance(k, tuple))
@@ -706,6 +708,22 @@ class AdamIntegrity:
             self._violate(failure, st)
         return True
 
+    def precheck(self) -> list[Violation]:
+        """Before an optimizer step that may or may not run (a commit vote, as in
+        TorchFT): the parameters and optimizer state must still be exactly what the last
+        recorded step left. The comparison the pre-step hook makes, done early so that a
+        failure can veto the step; neither that hook nor `check_idle()` repeats it for
+        this state. Returns the new violations (also kept in `violations`)."""
+        self.flush()
+        if not self._post or max(e["t"] for e in self._post.values()) != self.n:
+            return []
+        before = len(self.violations)
+        now = self._snapshot(self.opt, grads=False).fetch()
+        st = {"clean_before": self.last_clean_step, "violations": 0}
+        self._between(self.n + 1, now, st, ref_step=self.n)
+        self._prechecked = self.n
+        return self.violations[before:]
+
     def check_idle(self) -> int:
         """A training step ran without an optimizer step (AMP skipped it on
         overflow): the state must still be exactly what the last step left.
@@ -714,6 +732,8 @@ class AdamIntegrity:
         self.flush()
         if not self._post or max(e["t"] for e in self._post.values()) != self.n:
             return 0
+        if self._prechecked == self.n:
+            return 0                                  # precheck() compared this state already
         before = len(self.violations)
         now = self._snapshot(self.opt, grads=False).fetch()
         st = {"clean_before": self.last_clean_step, "violations": 0}

@@ -1,6 +1,8 @@
 # Publishes a GitHub release to PyPI as runguard-train, through PyPI Trusted Publishing: no token
 # is stored anywhere. PyPI accepts the upload only from this repository, this workflow file and the
-# `pypi` environment, as registered on pypi.org.
+# `pypi` environment, as registered on pypi.org. The full test workflow runs on the tagged commit
+# first; nothing is built or uploaded unless it passes. The container image is published separately
+# (publish-ghcr.yml); GHCR is not a Python package index.
 name: Publish to PyPI
 
 on:
@@ -11,10 +13,18 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+    with:
+      ref: ${{ github.ref }}
+
   build:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"

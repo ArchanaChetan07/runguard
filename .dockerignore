@@ -1,0 +1,9 @@
+# Only what the image needs: the package source, its metadata and the pinned requirements.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src/
+!docker/requirements.txt
+**/__pycache__
+**/*.pyc

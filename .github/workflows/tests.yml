@@ -1,0 +1,86 @@
+# Lint, the test suite on two Python / torch combinations, and the built wheel installed into a
+# clean virtual environment and tested from outside the source tree. Runs on pushes to master and
+# on pull requests, and is called by the release workflows before anything is published.
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to test (default: the triggering ref)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "ruff==0.14.0"
+      - run: python -m ruff check src tests examples scripts
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.10", torch: "2.6.0" }
+          - { python: "3.12", torch: "2.10.0" }    # the container image's torch
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install CPU torch, then RunGuard with its test and report extras
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==${{ matrix.torch }}"
+          python -m pip install -e ".[test,report]"
+      - name: Test suite
+        run: python -m pytest -q
+
+  clean-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the wheel
+        run: |
+          python -m pip install "build==1.6.1"
+          python -m build --wheel --outdir dist
+      - name: Install it into a fresh virtual environment (no source tree on the path)
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.10.0"
+          /tmp/clean/bin/python -m pip install "$(ls dist/*.whl)[test,report]"
+          /tmp/clean/bin/runguard --version
+      - name: Run the tests against the installed package
+        # copied out of the checkout so `import runguard` can only resolve to the installed wheel;
+        # the provenance tests check repository scripts that the package does not ship
+        run: |
+          cp -r tests /tmp/pkgtests
+          cd /tmp
+          /tmp/clean/bin/python -c "import runguard, sys; assert '/tmp/clean' in runguard.__file__, runguard.__file__"
+          /tmp/clean/bin/python -m pytest -q -c /dev/null pkgtests \
+            --ignore=pkgtests/test_provenance.py --ignore=pkgtests/test_check_provenance.py

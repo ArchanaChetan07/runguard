@@ -213,9 +213,20 @@ def replay(records: list[dict]) -> ReplayResult:
     logged = [(r["step"], r["data"]["action"], r["data"]["incident"], r["data"]["classification"])
               for r in records if r["kind"] == "decision"]
     out, prev, steps = [], None, 0
+    seen_header, max_logged = False, 0
     for r in records:
         k, d = r["kind"], r["data"]
-        if k == "telemetry":
+        if k == "incident":
+            max_logged = max(max_logged, int(d["id"]))
+        if k == "header":
+            if seen_header:
+                # a new process continued the log: its monitor started fresh (until a restore
+                # loads a saved one), with incident ids going on from the last logged one
+                mon = Monitor(Config.from_dict(d["config"]))
+                mon.next_id = int(d.get("first_incident_id", 1))
+                prev = None
+            seen_header = True
+        elif k == "telemetry":
             for s in d["steps"]:
                 dec = mon.update(StepInput(**s))
                 steps += 1
@@ -230,14 +241,18 @@ def replay(records: list[dict]) -> ReplayResult:
             key = (d["checkpoint_step"], d["checkpoint_path"])
             if key not in snapshots:
                 return ReplayResult(False, steps, logged, out, error=f"restore of an unknown checkpoint {key}")
-            nxt = max([i.id for i in mon.incidents] + [0])
+            # as load_state_dict(): ids go on from the last incident the log holds
             mon = copy.deepcopy(snapshots[key])
-            mon.next_id = max(mon.next_id, nxt + 1)
+            mon.next_id = max(mon.next_id, max_logged + 1)
             if d.get("reference"):
                 mon.set_reference(d["checkpoint_step"], d["checkpoint_path"], d["reference"])
             prev = None
         elif k == "resume":
             mon.resume(int(r["step"]), d.get("record"), d.get("expect_identical", True))
+            prev = None
+        elif k == "heal":
+            if d.get("verified"):
+                mon.heal(int(r["step"]), d.get("source"))
             prev = None
         elif k == "checkpoint_file":
             mon.checkpoint_file(d["checkpoint_step"], d["path"], d["file"])

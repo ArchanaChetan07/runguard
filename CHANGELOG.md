@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### In progress: TorchFT integration and container image (branch `torchft-ghcr`)
+
+Not yet validated against a real TorchFT installation; the tests below use a mocked Manager.
+
+- **`runguard.integrations.torchft`** (optional, Linux; importing it does not import TorchFT):
+  `TorchFTGuard` runs RunGuard alongside a TorchFT `Manager`, one RunGuard and one audit log per
+  replica group. Each step is an optimizer transaction: pre-update checks (state unchanged since
+  the last committed step, finite averaged gradients), a veto exchanged with every replica group
+  through the Manager's allreduce, `report_error()` before the vote, then TorchFT's own vote. A
+  heal (a peer's state received through TorchFT) is checked before this replica commits on it:
+  the peer's manifest, a SHA-256 of the payload, and the loaded state against the peer's
+  fingerprint. A recovery state machine (HEALTHY ... MANUAL_INTERVENTION) is recorded in the log.
+  Exiting for a heal is opt-in (`exit_on_restart`); a job-wide rollback or stop halts every group
+  together for an operator.
+- **Core:** `AdamIntegrity.precheck()` (the between-step comparison, before a commit vote);
+  `RunGuard.on_heal()` and `Monitor.heal()` (a verified heal resolves a pending `restart`, not a
+  rollback or stop); `heal` records replay. A new process that continues an audit log numbers
+  incidents on from the last logged one (`first_incident_id` in its header), and replay starts a
+  fresh policy state at each header, as the new process does. All published logs still replay.
+- **Container image and CI:** a `Dockerfile` (CPU torch, non-root, pinned base digest, volumes for
+  audit logs and checkpoints, health check), `.github/workflows/tests.yml` (lint, tests on two
+  Python / torch versions, the wheel tested from a clean virtual environment), and
+  `publish-ghcr.yml` (release tag or manual run: tests, build, smoke test, push with SBOM and
+  provenance, immutable tags). The PyPI workflow now runs the tests first.
+- **Tests:** `tests/test_torchft_mock.py` (15 tests, mocked Manager, one process).
+
+### Code-review changes
+
 Changes from an external code review. RunGuard offers strong failure detection and recovery
 planning; it is not a fully autonomous distributed fault-tolerance system, and the docs now say so.
 

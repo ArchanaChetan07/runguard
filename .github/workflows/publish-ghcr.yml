@@ -1,0 +1,145 @@
+# Publishes the RunGuard container image to the GitHub Container Registry as
+# ghcr.io/archanachetan07/runguard, for a published release or a manual run on an existing
+# release tag. Never from an ordinary commit.
+#
+# Order: the full test workflow on the tagged commit -> build the image (not pushed) -> smoke-test
+# it -> push it under the release tag and sha-<commit>, with SBOM and provenance -> pull the pushed
+# digest back and test it again. Tags are never overwritten: the job fails if either tag exists.
+# Authentication is the workflow's own GITHUB_TOKEN, scoped to this job; no other secret is used.
+name: Publish container to GHCR
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and publish (for example v0.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghcr-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/archanachetan07/runguard
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+    with:
+      ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+
+  publish:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write       # push to ghcr.io as this repository
+      id-token: write       # sign the provenance attestation
+      attestations: write   # store it
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: The tag must be vX.Y.Z and match the package version
+        run: |
+          case "$TAG" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::'$TAG' is not a vX.Y.Z release tag"; exit 1 ;;
+          esac
+          v=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "v$v" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match version $v in pyproject.toml"; exit 1
+          fi
+          echo "REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags are immutable - refuse to overwrite one that exists
+        run: |
+          for t in "$TAG" "sha-$SHORT_SHA"; do
+            if docker buildx imagetools inspect "$IMAGE:$t" > /dev/null 2>&1; then
+              echo "::error::$IMAGE:$t already exists; published tags are never overwritten"; exit 1
+            fi
+          done
+
+      - name: Build the candidate image (not pushed)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: runguard:candidate
+          provenance: false
+          sbom: false
+          build-args: |
+            VERSION=${{ env.TAG }}
+            REVISION=${{ env.REVISION }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-test the candidate
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm runguard:candidate --version)" = "runguard ${TAG#v}"
+          test "$(docker run --rm --entrypoint id runguard:candidate -u)" = "10001"
+          docker run --rm --entrypoint python runguard:candidate -c \
+            "import runguard, torch; assert not torch.cuda.is_available(); print(runguard.__version__, torch.__version__)"
+          # a published, hash-chained audit log from this repository: verify, replay and report it
+          log=results/v0.1.0/linux-2x-blackwell/continuity_cuda/full/audit.jsonl
+          mkdir -p smoke && cp "$log" smoke/audit.jsonl && chmod -R a+rwX smoke
+          docker run --rm -v "$PWD/smoke:/data/audit" runguard:candidate verify /data/audit/audit.jsonl
+          docker run --rm -v "$PWD/smoke:/data/audit" runguard:candidate replay /data/audit/audit.jsonl
+          docker run --rm -v "$PWD/smoke:/data/audit" runguard:candidate report /data/audit/audit.jsonl \
+            -o /data/audit/report.md
+          test -s smoke/report.md
+
+      - name: Push with SBOM and provenance
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.TAG }}
+            ${{ env.IMAGE }}:sha-${{ env.SHORT_SHA }}
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            VERSION=${{ env.TAG }}
+            REVISION=${{ env.REVISION }}
+          cache-from: type=gha
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Pull the published digest back and test it
+        run: |
+          set -euo pipefail
+          ref="$IMAGE@${{ steps.push.outputs.digest }}"
+          docker pull "$ref"
+          test "$(docker run --rm "$ref" --version)" = "runguard ${TAG#v}"
+          docker run --rm -v "$PWD/smoke:/data/audit" "$ref" verify /data/audit/audit.jsonl
+          {
+            echo "### Published"
+            echo "- \`$IMAGE:$TAG\`"
+            echo "- \`$IMAGE:sha-$SHORT_SHA\`"
+            echo "- digest \`${{ steps.push.outputs.digest }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
