@@ -39,6 +39,7 @@ def repo(tmp_path):
     write(r, "src/pkg/__init__.py", '__version__ = "1.0.0"\n\n\ndef f():\n    return 1\n')
     write(r, "pyproject.toml", '[project]\nname = "pkg"\nversion = "1.0.0"\n')
     write(r, "tests/test_x.py", "def test_x():\n    pass\n")
+    write(r, ".gitignore", "__pycache__/\n")            # as in the real repository
     (r / "examples").mkdir()
     (r / "scripts").mkdir()
     shutil.copy(ROOT / "examples" / "_provenance.py", r / "examples")

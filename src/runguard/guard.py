@@ -89,7 +89,12 @@ _STATE_GLOBALS = {("collections", "deque"), ("numpy", "dtype"), ("numpy", "ndarr
                   ("numpy.core.multiarray", "_reconstruct"), ("numpy._core.multiarray", "_reconstruct"),
                   ("numpy.core.multiarray", "scalar"), ("numpy._core.multiarray", "scalar"),
                   ("numpy.random._pickle", "__bit_generator_ctor"), ("numpy.random._pickle", "__generator_ctor"),
-                  ("numpy.random._pickle", "__randomstate_ctor")}
+                  ("numpy.random._pickle", "__randomstate_ctor"),
+                  # numpy >= 2 pickles a Generator / RandomState with its bit generator's class and seed
+                  ("numpy.random._pcg64", "PCG64"), ("numpy.random._pcg64", "PCG64DXSM"),
+                  ("numpy.random._mt19937", "MT19937"), ("numpy.random._philox", "Philox"),
+                  ("numpy.random._sfc64", "SFC64"), ("numpy.random.bit_generator", "SeedSequence"),
+                  ("numpy.random.bit_generator", "__pyx_unpickle_SeedSequence")}
 
 
 class _StateUnpickler(pickle.Unpickler):
