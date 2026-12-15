@@ -27,6 +27,7 @@ class RecoveryCoordinator:
         self.heal_failures = 0                   # consecutive failed heal verifications
         self.clean_since_heal = 0
         self.waiting = 0                         # steps spent waiting for a heal
+        self.minority_seen = False               # a split was recorded
 
     # -- audit -------------------------------------------------------------------------
     def record(self, ev: Event) -> bool:

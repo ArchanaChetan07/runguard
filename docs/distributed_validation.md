@@ -16,7 +16,7 @@ distributed recovery test.
 See the README ("Status") and `results/`: real multi-GPU on one node (2 GPUs, NCCL, v0.1.0),
 real multi-process over gloo with 2 and 4 ranks. Not tested: multi-node.
 
-## RunGuard + TorchFT (branch `torchft-ghcr`)
+## RunGuard + TorchFT
 
 ### Mocked TorchFT: `tests/test_torchft_mock.py`, 15 tests
 

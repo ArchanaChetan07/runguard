@@ -157,6 +157,25 @@ difference, on any rank, rejects the checkpoint and raises `RestoreError` on eve
 loads before anything can be checked, so the in-memory state is then partly overwritten: load the
 next target (`plan_recovery()`) or stop.
 
+## With TorchFT (optional, Linux)
+
+`runguard.integrations.torchft.TorchFTGuard` runs RunGuard in each TorchFT replica group. Each step is a
+transaction: pre-update checks, a veto exchanged with every group, then TorchFT's commit vote. A peer's
+state received in a heal is verified before the group commits on it. Validated with real TorchFT on CPU
+over gloo, two groups on one machine; GPUs, NCCL and multi-node are not tested. It is not autonomous
+fault recovery:
+
+- TorchFT heals copy a peer's *current* state, so a rollback is job-wide, from a durable checkpoint, by an
+  operator.
+- A heal does not transfer RNG or data-loader state, so the run after it differs from an uninterrupted
+  one, and every heal record says so.
+- A failed collective is TorchFT's to rebuild.
+- Quorum safety depends on the lighthouse's `--min_replicas`. RunGuard checks it at start-up, if you give
+  it the numbers.
+
+Details: [`docs/torchft_integration.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/torchft_integration.md),
+results: [`docs/distributed_validation.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/distributed_validation.md).
+
 ## How it decides
 
 [`docs/architecture.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/architecture.md) describes the components, the per-step data
@@ -685,6 +704,9 @@ Measure on your own hardware with `examples/overhead.py`.
 
 ## Limitations (read before relying on it)
 
+- **With TorchFT:** a rollback is job-wide and manual, because TorchFT heals copy current state. Heals
+  do not restore RNG or data-loader state. A quorum split is detected and refused, not prevented: set the
+  lighthouse's `--min_replicas` to a majority of the groups. Tested on CPU over gloo only.
 - **Fused Adam on PyTorch ≥ 2.10 needs `v0.1.1`.** PyTorch's fused Adam / AdamW kernel now
   computes with float32 betas, and `1 − float32(0.999)` differs from `1 − 0.999` by 1.3e-5
   relative, above the in-step tolerance. `v0.1.0` therefore flagged correct steps: 187–909 false

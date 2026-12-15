@@ -127,3 +127,34 @@ def loaded_problems(guard, manifest: dict, scheduler=None) -> list[str]:
                 probs.append(f"non-finite {k} in {name} after the heal")
                 return probs
     return probs
+
+
+def quorum_check(config, manager) -> dict:
+    """Can a minority of the replica groups form a quorum of its own? From the job's group
+    count and the lighthouse's --min_replicas (both given in TorchFTConfig: RunGuard cannot
+    read the lighthouse's setting), and the Manager's min_replica_size (the fewest participants
+    a step may commit with). Returns {"ok": bool | None, "problems": [...], "notes": [...], ...};
+    ok is None when the check could not be made."""
+    n, lmin = config.replica_groups, config.lighthouse_min_replicas
+    mmin = getattr(manager, "_min_replica_size", None)
+    out = {"replica_groups": n, "lighthouse_min_replicas": lmin, "manager_min_replica_size": mmin,
+           "ok": None, "problems": [], "notes": []}
+    if n is None or lmin is None:
+        out["notes"].append("quorum safety not checked: set TorchFTConfig.replica_groups and "
+                            "lighthouse_min_replicas (the lighthouse's --min_replicas)")
+        return out
+    majority = n // 2 + 1
+    if lmin > n:
+        out["problems"].append(f"the lighthouse needs {lmin} groups for a quorum but the job has {n}: no quorum can "
+                               "ever form")
+    elif lmin < majority:
+        out["problems"].append(
+            f"the lighthouse's --min_replicas={lmin} lets a minority of the {n} groups (as few as {lmin}) form a "
+            f"quorum of its own: a restarted group can split off instead of being healed. Use --min_replicas >= "
+            f"{majority} (a majority); the job then waits while more than half the groups are down")
+        if mmin is not None and int(mmin) >= majority:
+            out["notes"].append(f"Manager(min_replica_size={mmin}) still keeps a minority quorum from committing")
+        elif mmin is not None:
+            out["problems"].append(f"and Manager(min_replica_size={mmin}) lets such a minority commit steps")
+    out["ok"] = not out["problems"]
+    return out
