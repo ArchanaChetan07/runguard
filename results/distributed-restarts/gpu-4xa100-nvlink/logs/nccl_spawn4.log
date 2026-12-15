@@ -1,0 +1,327 @@
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:30:09.865524062 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+clean       PASS (17s): ranks agree=True, rollback check ['exact', 'exact', 'exact', 'exact'], restore {'model': 'match', 'optimizer': 'match', 'scheduler': 'not saved', 'scaler': 'not saved', 'data': 'match (returned to the caller to reposition the data)', 'rng': 'match'}
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:30:25.964523972 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+bitflip     PASS (9s): last decision per rank {1: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 2: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 3: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 0: [151, 'restart', 1, 'optimizer_state_corruption', [3]]}
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:30:35.768196315 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+gradient    PASS (10s): last decision per rank {2: [150, 'restart', 1, 'replica_inconsistency', [3]], 1: [150, 'restart', 1, 'replica_inconsistency', [3]], 0: [150, 'restart', 1, 'replica_inconsistency', [3]], 3: [150, 'restart', 1, 'replica_inconsistency', [3]]}
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:30:44.461544563 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+dead        PASS (29s): rank 0: rank(s) [3] stopped responding (process died or its host / network is partitioned); rank 1: rank(s) [3] stopped responding (process died or its host / network is partitioned); rank 2: rank(s) [3] stopped responding (process died or its host / network is partitioned)
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:31:13.103553862 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+hung        PASS (29s): rank 0: rank(s) [3] are alive but not in the collective the others are blocked in (hung in compute / I/O): rank 3: examples/multigpu_faults.py:346 worker; rank 1: rank(s) [3] are alive but not in the collective the others are blocked in (hung in compute / I/O): rank 3: examples/multigpu_faults.py:346 worker; rank 2: rank(s) [3] are alive but not in the collective the others are blocked in (hung in compute / I/O): rank 3: examples/multigpu_faults.py:346 worker
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:31:42.769558152 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+recover     PASS (14s): restart per rank {0: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 1: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 3: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 2: [151, 'restart', 1, 'optimizer_state_corruption', [3]]}; plan ok [True, True, True, True]; incomplete [[], [], [], []]; rollback check {0: 'exact', 1: 'exact', 3: 'exact', 2: 'exact'}; last decision {0: [299, 'continue'], 1: [299, 'continue'], 3: [299, 'continue'], 2: [299, 'continue']}; final weights identical across ranks: True
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:31:55.369446645 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+W1215 07:32:02.381000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2248 via signal SIGTERM
+W1215 07:32:02.382000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2249 via signal SIGTERM
+W1215 07:32:02.382000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2250 via signal SIGTERM
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:32:05.419702234 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+savekill    PASS (21s): attempts 2 (exit codes [-9, 0]); audit log verifies=True replays=True; rank 0 killed after 5264858 bytes of latest.pt; torch.load of it: RuntimeError: PytorchStreamReader failed reading zip archive: failed finding central directory. This is an internal miniz error. If you are seeing this error, there is a high likelihood that your checkpoint file is; pre-flight: [(150, 'runs/nccl_spawn4/savekill/latest.pt', False, 'checkpoint file(s) changed since they were saved (sha256 3aa8c26beaf8 '), (100, 'runs/nccl_spawn4/savekill/ckpt100.pt', True, '')]; plan target {2: 100, 0: 100, 1: 100, 3: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {2: 'close', 0: 'close', 1: 'close', 3: 'close'}; losses after the restart vs the first attempt (verdict, compared, worst) [('close', 20, 8.6e-08), ('close', 20, 8.6e-08), ('close', 20, 8.6e-08), ('close', 20, 8.6e-08)]; last decision {2: [299, 'continue'], 0: [299, 'continue'], 1: [299, 'continue'], 3: [299, 'continue']}; final weights identical across ranks: True
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:32:16.434895115 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+W1215 07:32:21.768000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2363 via signal SIGTERM
+W1215 07:32:21.768000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2364 via signal SIGTERM
+W1215 07:32:21.768000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2365 via signal SIGTERM
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:32:24.277529457 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+stepkill    PASS (19s): attempts 2 (exit codes [-9, 0]); audit log verifies=True replays=True; rank 3 killed in optimizer.step at step 120 after 18 of 37 tensors; plan target {2: 100, 3: 100, 0: 100, 1: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {2: 'no_reference', 3: 'no_reference', 0: 'no_reference', 1: 'no_reference'}; losses after the restart vs the first attempt (verdict, compared, worst) [('close', 19, 8.6e-08), ('close', 20, 8.6e-08), ('close', 19, 8.6e-08), ('close', 19, 8.6e-08)]; last decision {2: [299, 'continue'], 3: [299, 'continue'], 0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:32:35.020027589 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+W1215 07:32:41.075000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2480 via signal SIGTERM
+W1215 07:32:41.075000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2481 via signal SIGTERM
+W1215 07:32:41.075000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2482 via signal SIGTERM
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:32:44.871467081 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+partialstep PASS (19s): attempts 2 (exit codes [75, 0]); audit log verifies=True replays=True; rank 3: optimizer.step raised after 18 of 37 tensors, swallowed; halt on every rank: [(150, 'restart', 'replica_inconsistency', (3,))]; restart plan honoured: ['restart', 'restart', 'restart', 'restart']; plan target {1: 100, 0: 100, 3: 100, 2: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {1: 'close', 0: 'close', 3: 'close', 2: 'close'}; losses after the restart vs the first attempt (verdict, compared, worst) [('close', 20, 8.6e-08), ('close', 20, 8.6e-08), ('close', 20, 8.6e-08), ('close', 20, 8.6e-08)]; last decision {1: [299, 'continue'], 0: [299, 'continue'], 3: [299, 'continue'], 2: [299, 'continue']}; final weights identical across ranks: True
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:32:54.241209206 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank1]:[E1215 07:33:19.043451099 ProcessGroupNCCL.cpp:689] [Rank 1] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20032 milliseconds before timing out.
+[rank1]:[E1215 07:33:19.045606738 ProcessGroupNCCL.cpp:2303] [PG ID 0 PG GUID 0(default_pg) Rank 1]  failure detected by watchdog at work sequence id: 384 PG status: last enqueued work: 385, last completed work: 383
+[rank1]:[E1215 07:33:19.045939628 ProcessGroupNCCL.cpp:736] Stack trace of the failed collective not found, potentially because FlightRecorder is disabled. You can enable it by setting TORCH_NCCL_TRACE_BUFFER_SIZE to a non-zero value.
+[rank1]:[E1215 07:33:19.045973050 ProcessGroupNCCL.cpp:2636] [PG ID 0 PG GUID 0(default_pg) Rank 1] First PG on this rank to signal dumping.
+[rank2]:[E1215 07:33:19.053608501 ProcessGroupNCCL.cpp:689] [Rank 2] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20042 milliseconds before timing out.
+[rank2]:[E1215 07:33:19.054767938 ProcessGroupNCCL.cpp:2303] [PG ID 0 PG GUID 0(default_pg) Rank 2]  failure detected by watchdog at work sequence id: 384 PG status: last enqueued work: 385, last completed work: 383
+[rank2]:[E1215 07:33:19.055161410 ProcessGroupNCCL.cpp:736] Stack trace of the failed collective not found, potentially because FlightRecorder is disabled. You can enable it by setting TORCH_NCCL_TRACE_BUFFER_SIZE to a non-zero value.
+[rank2]:[E1215 07:33:19.055226070 ProcessGroupNCCL.cpp:2636] [PG ID 0 PG GUID 0(default_pg) Rank 2] First PG on this rank to signal dumping.
+[rank0]:[E1215 07:33:19.063889003 ProcessGroupNCCL.cpp:689] [Rank 0] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20052 milliseconds before timing out.
+[rank0]:[E1215 07:33:19.064404361 ProcessGroupNCCL.cpp:2303] [PG ID 0 PG GUID 0(default_pg) Rank 0]  failure detected by watchdog at work sequence id: 384 PG status: last enqueued work: 385, last completed work: 383
+[rank0]:[E1215 07:33:19.064685334 ProcessGroupNCCL.cpp:736] Stack trace of the failed collective not found, potentially because FlightRecorder is disabled. You can enable it by setting TORCH_NCCL_TRACE_BUFFER_SIZE to a non-zero value.
+[rank0]:[E1215 07:33:19.064718456 ProcessGroupNCCL.cpp:2636] [PG ID 0 PG GUID 0(default_pg) Rank 0] First PG on this rank to signal dumping.
+[rank1]:[E1215 07:33:19.225336050 ProcessGroupNCCL.cpp:1914] [PG ID 0 PG GUID 0(default_pg) Rank 1] Received a dump signal due to a collective timeout from this local rank and we will try our best to dump the debug info. Last enqueued NCCL work: 385, last completed NCCL work: 383.This is most likely caused by incorrect usages of collectives, e.g., wrong sizes used across ranks, the order of collectives is not same for all ranks or the scheduled collective, for some reason, didn't run. Additionally, this can be caused by GIL deadlock or other reasons such as network errors or bugs in the communications library (e.g. NCCL), etc. 
+[rank1]:[E1215 07:33:19.225575155 ProcessGroupNCCL.cpp:1628] [PG ID 0 PG GUID 0(default_pg) Rank 1] ProcessGroupNCCL preparing to dump debug info. Include stack trace: 1, only active collectives: 0
+[rank2]:[E1215 07:33:19.232565778 ProcessGroupNCCL.cpp:1914] [PG ID 0 PG GUID 0(default_pg) Rank 2] Received a dump signal due to a collective timeout from this local rank and we will try our best to dump the debug info. Last enqueued NCCL work: 385, last completed NCCL work: 383.This is most likely caused by incorrect usages of collectives, e.g., wrong sizes used across ranks, the order of collectives is not same for all ranks or the scheduled collective, for some reason, didn't run. Additionally, this can be caused by GIL deadlock or other reasons such as network errors or bugs in the communications library (e.g. NCCL), etc. 
+[rank2]:[E1215 07:33:19.232844105 ProcessGroupNCCL.cpp:1628] [PG ID 0 PG GUID 0(default_pg) Rank 2] ProcessGroupNCCL preparing to dump debug info. Include stack trace: 1, only active collectives: 0
+[rank3]:[E1215 07:33:19.240325751 ProcessGroupNCCL.cpp:1849] [PG ID 0 PG GUID 0(default_pg) Rank 3] Observed flight recorder dump signal from another rank via TCPStore.
+[rank3]:[E1215 07:33:19.240469168 ProcessGroupNCCL.cpp:1914] [PG ID 0 PG GUID 0(default_pg) Rank 3] Received a dump signal due to a collective timeout from  rank 0 and we will try our best to dump the debug info. Last enqueued NCCL work: 383, last completed NCCL work: 383.This is most likely caused by incorrect usages of collectives, e.g., wrong sizes used across ranks, the order of collectives is not same for all ranks or the scheduled collective, for some reason, didn't run. Additionally, this can be caused by GIL deadlock or other reasons such as network errors or bugs in the communications library (e.g. NCCL), etc. 
+[rank3]:[E1215 07:33:19.240682023 ProcessGroupNCCL.cpp:1628] [PG ID 0 PG GUID 0(default_pg) Rank 3] ProcessGroupNCCL preparing to dump debug info. Include stack trace: 1, only active collectives: 0
+[rank0]:[E1215 07:33:19.244302798 ProcessGroupNCCL.cpp:1914] [PG ID 0 PG GUID 0(default_pg) Rank 0] Received a dump signal due to a collective timeout from this local rank and we will try our best to dump the debug info. Last enqueued NCCL work: 385, last completed NCCL work: 383.This is most likely caused by incorrect usages of collectives, e.g., wrong sizes used across ranks, the order of collectives is not same for all ranks or the scheduled collective, for some reason, didn't run. Additionally, this can be caused by GIL deadlock or other reasons such as network errors or bugs in the communications library (e.g. NCCL), etc. 
+[rank0]:[E1215 07:33:19.244531644 ProcessGroupNCCL.cpp:1628] [PG ID 0 PG GUID 0(default_pg) Rank 0] ProcessGroupNCCL preparing to dump debug info. Include stack trace: 1, only active collectives: 0
+[rank1]:[E1215 07:34:19.046141357 ProcessGroupNCCL.cpp:750] [Rank 1] Some NCCL operations have failed or timed out. Due to the asynchronous nature of CUDA kernels, subsequent GPU operations might run on corrupted/incomplete data.
+[rank1]:[E1215 07:34:19.046266239 ProcessGroupNCCL.cpp:764] [Rank 1] To avoid data inconsistency, we are taking the entire process down.
+[rank1]:[E1215 07:34:19.047240210 ProcessGroupNCCL.cpp:2119] [PG ID 0 PG GUID 0(default_pg) Rank 1] Process group watchdog thread terminated with exception: [Rank 1] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20032 milliseconds before timing out.
+Exception raised from checkTimeout at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:692 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f044dd7305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10d::ProcessGroupNCCL::WorkNCCL::checkTimeout(std::optional<std::chrono::duration<long, std::ratio<1l, 1000l> > >) + 0x2a7 (0x7f0399c9fba7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0x17b1 (0x7f0399ca4fc1 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #3: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x7f0399ca63b7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: <unknown function> + 0xecdb4 (0x7f041e06edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #5: <unknown function> + 0x9c874 (0x7f044f028874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #6: __clone + 0x44 (0x7f044f0b5904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+terminate called after throwing an instance of 'c10::DistBackendError'
+  what():  [PG ID 0 PG GUID 0(default_pg) Rank 1] Process group watchdog thread terminated with exception: [Rank 1] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20032 milliseconds before timing out.
+Exception raised from checkTimeout at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:692 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f044dd7305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10d::ProcessGroupNCCL::WorkNCCL::checkTimeout(std::optional<std::chrono::duration<long, std::ratio<1l, 1000l> > >) + 0x2a7 (0x7f0399c9fba7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0x17b1 (0x7f0399ca4fc1 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #3: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x7f0399ca63b7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: <unknown function> + 0xecdb4 (0x7f041e06edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #5: <unknown function> + 0x9c874 (0x7f044f028874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #6: __clone + 0x44 (0x7f044f0b5904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+Exception raised from run at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:2125 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f044dd7305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0x68ef03 (0x7f039942bf03 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: <unknown function> + 0xecdb4 (0x7f041e06edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #3: <unknown function> + 0x9c874 (0x7f044f028874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #4: __clone + 0x44 (0x7f044f0b5904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank2]:[E1215 07:34:19.055380220 ProcessGroupNCCL.cpp:750] [Rank 2] Some NCCL operations have failed or timed out. Due to the asynchronous nature of CUDA kernels, subsequent GPU operations might run on corrupted/incomplete data.
+[rank2]:[E1215 07:34:19.055475217 ProcessGroupNCCL.cpp:764] [Rank 2] To avoid data inconsistency, we are taking the entire process down.
+[rank2]:[E1215 07:34:19.056478303 ProcessGroupNCCL.cpp:2119] [PG ID 0 PG GUID 0(default_pg) Rank 2] Process group watchdog thread terminated with exception: [Rank 2] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20042 milliseconds before timing out.
+Exception raised from checkTimeout at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:692 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f07d557305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10d::ProcessGroupNCCL::WorkNCCL::checkTimeout(std::optional<std::chrono::duration<long, std::ratio<1l, 1000l> > >) + 0x2a7 (0x7f072149fba7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0x17b1 (0x7f07214a4fc1 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #3: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x7f07214a63b7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: <unknown function> + 0xecdb4 (0x7f07a586edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #5: <unknown function> + 0x9c874 (0x7f07d681e874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #6: __clone + 0x44 (0x7f07d68ab904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+terminate called after throwing an instance of 'c10::DistBackendError'
+  what():  [PG ID 0 PG GUID 0(default_pg) Rank 2] Process group watchdog thread terminated with exception: [Rank 2] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20042 milliseconds before timing out.
+Exception raised from checkTimeout at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:692 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f07d557305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10d::ProcessGroupNCCL::WorkNCCL::checkTimeout(std::optional<std::chrono::duration<long, std::ratio<1l, 1000l> > >) + 0x2a7 (0x7f072149fba7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0x17b1 (0x7f07214a4fc1 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #3: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x7f07214a63b7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: <unknown function> + 0xecdb4 (0x7f07a586edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #5: <unknown function> + 0x9c874 (0x7f07d681e874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #6: __clone + 0x44 (0x7f07d68ab904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+Exception raised from run at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:2125 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f07d557305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0x68ef03 (0x7f0720c2bf03 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: <unknown function> + 0xecdb4 (0x7f07a586edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #3: <unknown function> + 0x9c874 (0x7f07d681e874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #4: __clone + 0x44 (0x7f07d68ab904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank0]:[E1215 07:34:19.064816190 ProcessGroupNCCL.cpp:750] [Rank 0] Some NCCL operations have failed or timed out. Due to the asynchronous nature of CUDA kernels, subsequent GPU operations might run on corrupted/incomplete data.
+[rank0]:[E1215 07:34:19.064913802 ProcessGroupNCCL.cpp:764] [Rank 0] To avoid data inconsistency, we are taking the entire process down.
+[rank0]:[E1215 07:34:19.065901168 ProcessGroupNCCL.cpp:2119] [PG ID 0 PG GUID 0(default_pg) Rank 0] Process group watchdog thread terminated with exception: [Rank 0] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20052 milliseconds before timing out.
+Exception raised from checkTimeout at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:692 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f6ce3d7305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10d::ProcessGroupNCCL::WorkNCCL::checkTimeout(std::optional<std::chrono::duration<long, std::ratio<1l, 1000l> > >) + 0x2a7 (0x7f6c2fc9fba7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0x17b1 (0x7f6c2fca4fc1 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #3: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x7f6c2fca63b7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: <unknown function> + 0xecdb4 (0x7f6cb406edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #5: <unknown function> + 0x9c874 (0x7f6ce4f57874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #6: __clone + 0x44 (0x7f6ce4fe4904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+terminate called after throwing an instance of 'c10::DistBackendError'
+  what():  [PG ID 0 PG GUID 0(default_pg) Rank 0] Process group watchdog thread terminated with exception: [Rank 0] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=384, OpType=ALLREDUCE, NumelIn=295680, NumelOut=295680, Timeout(ms)=20000) ran for 20052 milliseconds before timing out.
+Exception raised from checkTimeout at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:692 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f6ce3d7305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10d::ProcessGroupNCCL::WorkNCCL::checkTimeout(std::optional<std::chrono::duration<long, std::ratio<1l, 1000l> > >) + 0x2a7 (0x7f6c2fc9fba7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0x17b1 (0x7f6c2fca4fc1 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #3: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x7f6c2fca63b7 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: <unknown function> + 0xecdb4 (0x7f6cb406edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #5: <unknown function> + 0x9c874 (0x7f6ce4f57874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #6: __clone + 0x44 (0x7f6ce4fe4904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+Exception raised from run at /pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:2125 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7f6ce3d7305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0x68ef03 (0x7f6c2f42bf03 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #2: <unknown function> + 0xecdb4 (0x7f6cb406edb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #3: <unknown function> + 0x9c874 (0x7f6ce4f57874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #4: __clone + 0x44 (0x7f6ce4fe4904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank3]:[W1215 07:34:19.075167033 TCPStore.cpp:106] [c10d] sendBytes failed on SocketImpl(fd=90, addr=[localhost]:55312, remote=[localhost]:40511): Broken pipe
+Exception raised from sendBytes at /pytorch/torch/csrc/distributed/c10d/Utils.hpp:653 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7fd15217305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0x6a90931 (0x7fd0bb8b1931 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #2: c10d::TCPStore::check(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&) + 0x24d (0x7fd0bb8b03ed in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #3: <unknown function> + 0xf4f756 (0x7fd0cb403756 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #4: <unknown function> + 0x411060 (0x7fd0ca8c5060 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #5: <unknown function> + 0x224718 (0x55db3f851718 in /venv/main/bin/python)
+frame #6: _PyObject_MakeTpCall + 0x2ab (0x55db3f827c4b in /venv/main/bin/python)
+frame #7: _PyEval_EvalFrameDefault + 0x9f1 (0x55db3f832281 in /venv/main/bin/python)
+frame #8: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #9: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #10: _PyEval_EvalFrameDefault + 0x47ac (0x55db3f83603c in /venv/main/bin/python)
+frame #11: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #12: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #13: <unknown function> + 0x337e62 (0x55db3f964e62 in /venv/main/bin/python)
+frame #14: <unknown function> + 0x337e14 (0x55db3f964e14 in /venv/main/bin/python)
+frame #15: <unknown function> + 0x9c874 (0x7fd153388874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #16: __clone + 0x44 (0x7fd153415904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank3]:[W1215 07:34:19.077293618 TCPStore.cpp:106] [c10d] sendBytes failed on SocketImpl(fd=90, addr=[localhost]:55312, remote=[localhost]:40511): Broken pipe
+Exception raised from sendBytes at /pytorch/torch/csrc/distributed/c10d/Utils.hpp:653 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7fd15217305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0x6a90931 (0x7fd0bb8b1931 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #2: c10d::TCPStore::check(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&) + 0x24d (0x7fd0bb8b03ed in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #3: <unknown function> + 0xf4f756 (0x7fd0cb403756 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #4: <unknown function> + 0x411060 (0x7fd0ca8c5060 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #5: <unknown function> + 0x224718 (0x55db3f851718 in /venv/main/bin/python)
+frame #6: _PyObject_MakeTpCall + 0x2ab (0x55db3f827c4b in /venv/main/bin/python)
+frame #7: _PyEval_EvalFrameDefault + 0x9f1 (0x55db3f832281 in /venv/main/bin/python)
+frame #8: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #9: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #10: _PyEval_EvalFrameDefault + 0x47ac (0x55db3f83603c in /venv/main/bin/python)
+frame #11: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #12: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #13: <unknown function> + 0x337e62 (0x55db3f964e62 in /venv/main/bin/python)
+frame #14: <unknown function> + 0x337e14 (0x55db3f964e14 in /venv/main/bin/python)
+frame #15: <unknown function> + 0x9c874 (0x7fd153388874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #16: __clone + 0x44 (0x7fd153415904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank3]:[W1215 07:34:19.079070302 TCPStore.cpp:106] [c10d] sendBytes failed on SocketImpl(fd=90, addr=[localhost]:55312, remote=[localhost]:40511): Broken pipe
+Exception raised from sendBytes at /pytorch/torch/csrc/distributed/c10d/Utils.hpp:653 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7fd15217305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0x6a90931 (0x7fd0bb8b1931 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #2: c10d::TCPStore::check(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&) + 0x24d (0x7fd0bb8b03ed in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #3: <unknown function> + 0xf4f756 (0x7fd0cb403756 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #4: <unknown function> + 0x411060 (0x7fd0ca8c5060 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #5: <unknown function> + 0x224718 (0x55db3f851718 in /venv/main/bin/python)
+frame #6: _PyObject_MakeTpCall + 0x2ab (0x55db3f827c4b in /venv/main/bin/python)
+frame #7: _PyEval_EvalFrameDefault + 0x9f1 (0x55db3f832281 in /venv/main/bin/python)
+frame #8: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #9: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #10: _PyEval_EvalFrameDefault + 0x47ac (0x55db3f83603c in /venv/main/bin/python)
+frame #11: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #12: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #13: <unknown function> + 0x337e62 (0x55db3f964e62 in /venv/main/bin/python)
+frame #14: <unknown function> + 0x337e14 (0x55db3f964e14 in /venv/main/bin/python)
+frame #15: <unknown function> + 0x9c874 (0x7fd153388874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #16: __clone + 0x44 (0x7fd153415904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank3]:[W1215 07:34:19.080834093 TCPStore.cpp:106] [c10d] sendBytes failed on SocketImpl(fd=90, addr=[localhost]:55312, remote=[localhost]:40511): Broken pipe
+Exception raised from sendBytes at /pytorch/torch/csrc/distributed/c10d/Utils.hpp:653 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7fd15217305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0x6a90931 (0x7fd0bb8b1931 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #2: c10d::TCPStore::check(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&) + 0x24d (0x7fd0bb8b03ed in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #3: <unknown function> + 0xf4f756 (0x7fd0cb403756 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #4: <unknown function> + 0x411060 (0x7fd0ca8c5060 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #5: <unknown function> + 0x224718 (0x55db3f851718 in /venv/main/bin/python)
+frame #6: _PyObject_MakeTpCall + 0x2ab (0x55db3f827c4b in /venv/main/bin/python)
+frame #7: _PyEval_EvalFrameDefault + 0x9f1 (0x55db3f832281 in /venv/main/bin/python)
+frame #8: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #9: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #10: _PyEval_EvalFrameDefault + 0x47ac (0x55db3f83603c in /venv/main/bin/python)
+frame #11: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #12: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #13: <unknown function> + 0x337e62 (0x55db3f964e62 in /venv/main/bin/python)
+frame #14: <unknown function> + 0x337e14 (0x55db3f964e14 in /venv/main/bin/python)
+frame #15: <unknown function> + 0x9c874 (0x7fd153388874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #16: __clone + 0x44 (0x7fd153415904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank3]:[W1215 07:34:19.082672222 TCPStore.cpp:106] [c10d] sendBytes failed on SocketImpl(fd=90, addr=[localhost]:55312, remote=[localhost]:40511): Broken pipe
+Exception raised from sendBytes at /pytorch/torch/csrc/distributed/c10d/Utils.hpp:653 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7fd15217305d in /venv/main/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0x6a90931 (0x7fd0bb8b1931 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #2: c10d::TCPStore::set(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::vector<unsigned char, std::allocator<unsigned char> > const&) + 0x1b6 (0x7fd0bb8ad946 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_cpu.so)
+frame #3: <unknown function> + 0xec3418 (0x7fd0cb377418 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #4: <unknown function> + 0x411060 (0x7fd0ca8c5060 in /venv/main/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #5: <unknown function> + 0x224718 (0x55db3f851718 in /venv/main/bin/python)
+frame #6: _PyObject_MakeTpCall + 0x2ab (0x55db3f827c4b in /venv/main/bin/python)
+frame #7: _PyEval_EvalFrameDefault + 0x9f1 (0x55db3f832281 in /venv/main/bin/python)
+frame #8: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #9: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #10: _PyEval_EvalFrameDefault + 0x47ac (0x55db3f83603c in /venv/main/bin/python)
+frame #11: <unknown function> + 0x25071d (0x55db3f87d71d in /venv/main/bin/python)
+frame #12: <unknown function> + 0x2502f0 (0x55db3f87d2f0 in /venv/main/bin/python)
+frame #13: <unknown function> + 0x337e62 (0x55db3f964e62 in /venv/main/bin/python)
+frame #14: <unknown function> + 0x337e14 (0x55db3f964e14 in /venv/main/bin/python)
+frame #15: <unknown function> + 0x9c874 (0x7fd153388874 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #16: __clone + 0x44 (0x7fd153415904 in /lib/x86_64-linux-gnu/libc.so.6)
+
+W1215 07:34:19.628000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2595 via signal SIGTERM
+W1215 07:34:19.628000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2597 via signal SIGTERM
+W1215 07:34:19.629000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2598 via signal SIGTERM
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:34:22.410235251 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+timeout     PASS (99s): attempts 2 (exit codes [-6, 0]); audit log verifies=True replays=True; rank 3 hung at step 120; PG timeout 20.0 s, stall timeout 80.0 s; TORCH_NCCL_ASYNC_ERROR_HANDLING=None; survivors that recorded the failure and exited 75: [] of [0, 1, 2], after [] s, naming rank 3: True; errors []; plan target {0: 100, 3: 100, 1: 100, 2: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {0: 'no_reference', 3: 'no_reference', 1: 'no_reference', 2: 'no_reference'}; losses after the restart vs the first attempt (verdict, compared, worst) [('close', 19, 8.6e-08), ('close', 19, 8.6e-08), ('close', 19, 8.6e-08), ('close', 19, 8.6e-08)]; last decision {0: [299, 'continue'], 3: [299, 'continue'], 1: [299, 'continue'], 2: [299, 'continue']}; final weights identical across ranks: True
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:34:33.291864652 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+W1215 07:34:57.231000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2722 via signal SIGTERM
+W1215 07:34:57.231000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2723 via signal SIGTERM
+W1215 07:34:57.231000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2724 via signal SIGTERM
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:35:00.873166131 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+hangrestart PASS (37s): attempts 2 (exit codes [75, 0]); audit log verifies=True replays=True; rank 3 hung at step 120; PG timeout 120.0 s, stall timeout 15.0 s; TORCH_NCCL_ASYNC_ERROR_HANDLING=None; survivors that recorded the failure and exited 75: [0, 1, 2] of [0, 1, 2], after [18.5, 18.5, 18.5] s, naming rank 3: True; errors ['']; plan target {2: 100, 3: 100, 0: 100, 1: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {2: 'close', 3: 'close', 0: 'close', 1: 'close'}; losses after the restart vs the first attempt (verdict, compared, worst) [('close', 19, 8.6e-08), ('close', 19, 8.6e-08), ('close', 19, 8.6e-08), ('close', 19, 8.6e-08)]; last decision {2: [299, 'continue'], 3: [299, 'continue'], 0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:35:10.693939844 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+W1215 07:35:16.064000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2838 via signal SIGTERM
+W1215 07:35:16.064000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2839 via signal SIGTERM
+W1215 07:35:16.064000 1876 site-packages/torch/multiprocessing/spawn.py:165] Terminating process 2841 via signal SIGTERM
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+[rank0]:[W1215 07:35:18.855812136 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()
+/venv/main/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+worldsize   PASS (13s): attempts 2 (exit codes [75, 0]); audit log verifies=True replays=True; first attempt: 4 ranks, exit codes [75, 75, 75, 75]; restarted on [2] ranks: plan target {1: 100, 0: 100}; restore refused: ['rank 0: world size: saved with 4 ranks, running on 2 (per-rank RNG and data positions cannot be mapped)', 'rank 1: world size: saved with 4 ranks, running on 2 (per-rank RNG and data positions cannot be mapped)']; state unchanged [True, True]; plan after the refusal ok=[False, False]

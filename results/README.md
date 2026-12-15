@@ -9,7 +9,7 @@ file, whether the checkout was modified), its environment and its command line.
 |---|---|---|
 | `v0.1.0/` | tag `v0.1.0`: the code of commit `dc1de2b` | the full reproduction on two machines |
 | `v0.1.1/` | tag `v0.1.1`: `v0.1.0` + the float32-coefficient fix (`62b3f5c`, merged) + version 0.1.1 | the integrity matrix and test suite re-run with the fix, on both machines |
-| `distributed-restarts/` | commit `58f8ffe` (untagged) | failures that end in a supervisor restart (kill mid-save, kill or failure mid-step, hang, PG timeout, another world size), gloo on CPU, 2 and 4 ranks, `--spawn` and `torchrun`; two open failures ([README](distributed-restarts/README.md)) |
+| `distributed-restarts/` | commits `58f8ffe` / `97fdb26` (before the fixes), `d3b8150` and `0e16544` (after) | failures that end in a supervisor restart (kill mid-save, kill or failure mid-step, hang, PG timeout, another world size): gloo on CPU (2 and 4 ranks, `--spawn` and `torchrun`), NCCL on 4 × A100 with NVLink; two bugs found and fixed ([README](distributed-restarts/README.md)) |
 
 Check a folder against the source it claims:
 

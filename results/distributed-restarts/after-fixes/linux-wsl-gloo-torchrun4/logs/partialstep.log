@@ -1,0 +1,10 @@
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank [Gloo] Rank 3 is connected to 23 is connected to  peer ranks. 3Expected number of connected peer ranks is :  peer ranks. 3Expected number of connected peer ranks is : 3
+
+E1215 00:36:12.204000 1074 torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: 75) local_rank: 0 (pid: 1078) of binary: ~/ds-venv/bin/python
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 2 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+partialstep PASS: attempts 2; audit log verifies=True replays=True; rank 3: optimizer.step raised after 18 of 37 tensors, swallowed; halt on every rank: [(121, 'restart', 'optimizer_state_corruption', (3,))]; restart plan honoured: ['restart', 'restart', 'restart', 'restart']; plan target {2: 100, 3: 100, 0: 100, 1: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {2: 'close', 3: 'close', 0: 'close', 1: 'close'}; losses after the restart vs the first attempt (verdict, compared, worst) [('exact', 20, 0.0), ('exact', 20, 0.0), ('exact', 20, 0.0), ('close', 20, 8.6e-08)]; last decision {2: [299, 'continue'], 3: [299, 'continue'], 0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True

@@ -1,0 +1,5 @@
+[Gloo] Rank 2 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+bitflip PASS: last decision per rank {3: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 0: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 2: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 1: [151, 'restart', 1, 'optimizer_state_corruption', [3]]}

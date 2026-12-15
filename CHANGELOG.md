@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Distributed restarts
+
+`examples/multigpu_faults.py` gains six scenarios that end in a supervisor restart: a kill
+mid-`torch.save`, a kill inside `optimizer.step()`, a failed step swallowed on one rank, a hang
+with the process-group timeout first or RunGuard first, and a restart on another world size. They
+pass over gloo (2 and 4 ranks, `--spawn` and `torchrun --max-restarts`) and, before the fixes
+below, on 4 × A100 with NVLink over NCCL ([`results/distributed-restarts/`](results/distributed-restarts/README.md)).
+They found:
+
+- **Fixed:** a step whose `optimizer.step()` raised after updating part of the state passed the
+  integrity checks (only a replica check caught it, up to 50 steps later). The next between-step
+  check now compares with the last completed step.
+- **Fixed:** after a process-group timeout (or an NCCL communicator abort) the failure / stall
+  report named no suspect. Liveness now remembers that a rank waited in communication since its
+  last step, and names the hung rank.
+- **Fixed:** after a fault found late, the rollback check's reference included the faulty steps,
+  and an exact restore was reported as a mismatch; it now ends at the last known-good step.
+- `Liveness.on_report` runs in the heartbeat thread and must not block (documented).
+
 ### TorchFT integration and container image
 
 Validated with real TorchFT (`torchft-nightly 2026.12.11`) on CPU over gloo, two replica groups as

@@ -17,7 +17,8 @@ See the README ("Status") and `results/`: real multi-GPU on one node (2 GPUs, NC
 real multi-process over gloo with 2 and 4 ranks. Supervisor restarts (real multi-process, gloo,
 CPU, 2 and 4 ranks, `--spawn` and `torchrun --max-restarts`): a kill mid-save, a kill or failure
 mid-step, a hang, a process-group timeout and another world size, with two open failures
-(`results/distributed-restarts/README.md`). Not tested: multi-node, more than 2 ranks over NCCL.
+(`results/distributed-restarts/README.md`); NCCL on 4 × A100 SXM4 with NVLink, the same scenarios,
+before the two fixes they led to. Not tested: multi-node; the fixed code on GPUs.
 
 ## RunGuard + TorchFT (branch `torchft-ghcr`)
 

@@ -1,0 +1,224 @@
+{
+ "backend": "gloo",
+ "device": "cpu",
+ "world": 2,
+ "results": [
+  {
+   "scenario": "clean",
+   "ok": true,
+   "detail": "ranks agree=True, rollback check ['exact', 'exact'], restore {'model': 'match', 'optimizer': 'match', 'scheduler': 'not saved', 'scaler': 'not saved', 'data': 'match (returned to the caller to reposition the data)', 'rng': 'match'}",
+   "seconds": 57
+  },
+  {
+   "scenario": "bitflip",
+   "ok": true,
+   "detail": "last decision per rank {0: [151, 'restart', 1, 'optimizer_state_corruption', [1]], 1: [151, 'restart', 1, 'optimizer_state_corruption', [1]]}",
+   "seconds": 32
+  },
+  {
+   "scenario": "gradient",
+   "ok": true,
+   "detail": "last decision per rank {0: [150, 'restart', 1, 'replica_inconsistency', [1]], 1: [150, 'restart', 1, 'replica_inconsistency', [1]]}",
+   "seconds": 30
+  },
+  {
+   "scenario": "dead",
+   "ok": true,
+   "detail": "rank 0: rank(s) [1] stopped responding (process died or its host / network is partitioned)",
+   "seconds": 50
+  },
+  {
+   "scenario": "hung",
+   "ok": true,
+   "detail": "rank 0: rank(s) [1] are alive but not in the collective the others are blocked in (hung in compute / I/O): rank 1: examples/multigpu_faults.py:354 worker",
+   "seconds": 43
+  },
+  {
+   "scenario": "recover",
+   "ok": true,
+   "detail": "restart per rank {0: [151, 'restart', 1, 'optimizer_state_corruption', [1]], 1: [151, 'restart', 1, 'optimizer_state_corruption', [1]]}; plan ok [True, True]; incomplete [[], []]; rollback check {0: 'exact', 1: 'exact'}; last decision {0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True",
+   "seconds": 53
+  },
+  {
+   "scenario": "savekill",
+   "ok": true,
+   "detail": "attempts 2 (exit codes [9, 0]); audit log verifies=True replays=True; rank 0 killed after 5242515 bytes of latest.pt; torch.load of it: RuntimeError: PytorchStreamReader failed reading zip archive: failed finding central directory; pre-flight: [(150, 'runs\\\\gloo_spawn2\\\\savekill\\\\latest.pt', False, 'checkpoint file(s) changed since they were saved (sha256 bde467aebaaa '), (100, 'runs\\\\gloo_spawn2\\\\savekill\\\\ckpt100.pt', True, '')]; plan target {0: 100, 1: 100}; restore incomplete [[], []]; RunGuard rollback check {0: 'exact', 1: 'exact'}; losses after the restart vs the first attempt (verdict, compared, worst) [('exact', 100, 0.0), ('exact', 100, 0.0)]; last decision {0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True",
+   "seconds": 89,
+   "attempts": [
+    {
+     "attempt": 0,
+     "world": 2,
+     "exit": 9,
+     "signal": null,
+     "first_failed_rank": 0,
+     "seconds": 42
+    },
+    {
+     "attempt": 1,
+     "world": 2,
+     "exit": 0,
+     "seconds": 46
+    }
+   ]
+  },
+  {
+   "scenario": "stepkill",
+   "ok": true,
+   "detail": "attempts 2 (exit codes [9, 0]); audit log verifies=True replays=True; rank 1 killed in optimizer.step at step 120 after 18 of 37 tensors; plan target {0: 100, 1: 100}; restore incomplete [[], []]; RunGuard rollback check {0: 'no_reference', 1: 'no_reference'}; losses after the restart vs the first attempt (verdict, compared, worst) [('exact', 19, 0.0), ('exact', 20, 0.0)]; last decision {0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True",
+   "seconds": 72,
+   "attempts": [
+    {
+     "attempt": 0,
+     "world": 2,
+     "exit": 9,
+     "signal": null,
+     "first_failed_rank": 1,
+     "seconds": 28
+    },
+    {
+     "attempt": 1,
+     "world": 2,
+     "exit": 0,
+     "seconds": 44
+    }
+   ]
+  },
+  {
+   "scenario": "partialstep",
+   "ok": true,
+   "detail": "attempts 2 (exit codes [75, 0]); audit log verifies=True replays=True; rank 1: optimizer.step raised after 18 of 37 tensors, swallowed; halt on every rank: [(121, 'restart', 'optimizer_state_corruption', (1,))]; restart plan honoured: ['restart', 'restart']; plan target {0: 100, 1: 100}; restore incomplete [[], []]; RunGuard rollback check {0: 'exact', 1: 'exact'}; losses after the restart vs the first attempt (verdict, compared, worst) [('exact', 20, 0.0), ('exact', 20, 0.0)]; last decision {0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True",
+   "seconds": 74,
+   "attempts": [
+    {
+     "attempt": 0,
+     "world": 2,
+     "exit": 75,
+     "signal": null,
+     "first_failed_rank": 1,
+     "seconds": 31
+    },
+    {
+     "attempt": 1,
+     "world": 2,
+     "exit": 0,
+     "seconds": 43
+    }
+   ]
+  },
+  {
+   "scenario": "timeout",
+   "ok": true,
+   "detail": "attempts 2 (exit codes [75, 0]); audit log verifies=True replays=True; rank 1 hung at step 120; PG timeout 20.0 s, stall timeout 80.0 s; TORCH_NCCL_ASYNC_ERROR_HANDLING=None; survivors that recorded the failure and exited 75: [0] of [0], after [22.5] s, naming rank 1: True; errors ['RuntimeError: [C:\\\\actions-runner\\\\_work\\\\pytorch\\\\pytorch\\\\pytorch\\\\third_party\\\\gloo\\\\gloo\\\\trans']; plan target {0: 100, 1: 100}; restore incomplete [[], []]; RunGuard rollback check {0: 'exact', 1: 'exact'}; losses after the restart vs the first attempt (verdict, compared, worst) [('exact', 19, 0.0), ('exact', 19, 0.0)]; last decision {0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True",
+   "seconds": 82,
+   "attempts": [
+    {
+     "attempt": 0,
+     "world": 2,
+     "exit": 75,
+     "signal": null,
+     "first_failed_rank": 0,
+     "seconds": 42
+    },
+    {
+     "attempt": 1,
+     "world": 2,
+     "exit": 0,
+     "seconds": 40
+    }
+   ]
+  },
+  {
+   "scenario": "hangrestart",
+   "ok": false,
+   "detail": "attempts 2 (exit codes [75, 75]); audit log verifies=True replays=True; rank 1 hung at step 120; PG timeout 120.0 s, stall timeout 15.0 s; TORCH_NCCL_ASYNC_ERROR_HANDLING=None; survivors that recorded the failure and exited 75: [0] of [0], after [18.5] s, naming rank 1: True; errors ['']; plan target {0: 100}; restore incomplete [[]]; RunGuard rollback check {0: None}; losses after the restart vs the first attempt (verdict, compared, worst) [('exact', 19, 0.0)]; last decision {0: [152, 'continue']}; final weights identical across ranks: True",
+   "seconds": 64,
+   "attempts": [
+    {
+     "attempt": 0,
+     "world": 2,
+     "exit": 75,
+     "signal": null,
+     "first_failed_rank": 0,
+     "seconds": 39
+    },
+    {
+     "attempt": 1,
+     "world": 2,
+     "exit": 75,
+     "signal": null,
+     "first_failed_rank": 0,
+     "seconds": 25
+    }
+   ]
+  },
+  {
+   "scenario": "worldsize",
+   "ok": true,
+   "detail": "attempts 2 (exit codes [75, 0]); audit log verifies=True replays=True; first attempt: 2 ranks, exit codes [75, 75]; restarted on [1] ranks: plan target {0: 100}; restore refused: ['world size: saved with 2 ranks, running on 1 (per-rank RNG and data positions cannot be mapped)']; state unchanged [True]; plan after the refusal ok=[False]",
+   "seconds": 63,
+   "attempts": [
+    {
+     "attempt": 0,
+     "world": 2,
+     "exit": 75,
+     "signal": null,
+     "first_failed_rank": 1,
+     "seconds": 50
+    },
+    {
+     "attempt": 1,
+     "world": 1,
+     "exit": 0,
+     "seconds": 13
+    }
+   ]
+  }
+ ],
+ "provenance": {
+  "source": {
+   "commit": "d3b8150bcbecd7adda13c048aea564088752eee3",
+   "trees": {
+    "src": "7fd09877fc6ce30d33fac9172d69d9a33c1531ec",
+    "examples": "c6d2999a48477b93e35e22a9807b644b4dd3f9b7",
+    "scripts": "11d75b58c8e0fc6c19033e07a231982f531572af",
+    "tests": "ca4cbd304d0df5f1c184d8f4c503af0eb36c9232",
+    "pyproject.toml": "bffef3223b4d74bbd1d859531c704406c224622b"
+   },
+   "dirty": false,
+   "content_sha256": "aaca1125193f297424f0623817f2be2e8fcdc1a77693ffad975d2f24a3515b0a",
+   "describe": "v0.1.1-17-gd3b8150"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 16,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-15T08:28:47Z",
+  "finished_utc": "2026-12-15T08:40:36Z",
+  "command": [
+   "examples/multigpu_faults.py",
+   "--spawn",
+   "2",
+   "--backend",
+   "gloo",
+   "--device",
+   "cpu",
+   "--scenario",
+   "all",
+   "--out",
+   "runs/gloo_spawn2"
+  ]
+ }
+}

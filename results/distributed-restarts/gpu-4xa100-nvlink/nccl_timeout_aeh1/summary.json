@@ -1,0 +1,81 @@
+{
+ "backend": "nccl",
+ "device": "cuda",
+ "world": 4,
+ "results": [
+  {
+   "scenario": "timeout",
+   "ok": true,
+   "detail": "attempts 2 (exit codes [-6, 0]); audit log verifies=True replays=True; rank 3 hung at step 120; PG timeout 20.0 s, stall timeout 80.0 s; TORCH_NCCL_ASYNC_ERROR_HANDLING=1; survivors that recorded the failure and exited 75: [] of [0, 1, 2], after [] s, naming rank 3: True; errors []; plan target {3: 100, 0: 100, 2: 100, 1: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {3: 'no_reference', 0: 'no_reference', 2: 'no_reference', 1: 'no_reference'}; losses after the restart vs the first attempt (verdict, compared, worst) [('close', 19, 8.6e-08), ('close', 19, 8.6e-08), ('close', 19, 8.6e-08), ('close', 19, 8.6e-08)]; last decision {3: [299, 'continue'], 0: [299, 'continue'], 2: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True",
+   "seconds": 98,
+   "attempts": [
+    {
+     "attempt": 0,
+     "world": 4,
+     "exit": -6,
+     "signal": "SIGABRT",
+     "first_failed_rank": 0,
+     "seconds": 88
+    },
+    {
+     "attempt": 1,
+     "world": 4,
+     "exit": 0,
+     "seconds": 10
+    }
+   ]
+  }
+ ],
+ "provenance": {
+  "source": {
+   "commit": "97fdb2629eca66bec464a0d9de10e702d1702309",
+   "trees": {
+    "src": "98614a22e39a6aee9dda8f87d78d8d53f0d4b5d9",
+    "examples": "be01153d7f0561f40e41338468228b0bd63928f3",
+    "scripts": "11d75b58c8e0fc6c19033e07a231982f531572af",
+    "tests": "313d629604e16d609c1bc2a5c7404d336e3c2a52",
+    "pyproject.toml": "bffef3223b4d74bbd1d859531c704406c224622b"
+   },
+   "dirty": false,
+   "content_sha256": "13c2c1dd53715d2d1f7962d1f140fffe6a0f219caad8b85b0c5ef6e1fdbe5e4a",
+   "describe": "97fdb26"
+  },
+  "environment": {
+   "python": "3.12.16",
+   "os": "Linux-5.15.0-161-generic-x86_64-with-glibc2.39",
+   "machine": "x86_64",
+   "processor": "x86_64",
+   "cpu_count": 128,
+   "torch": "2.11.0+cu130",
+   "numpy": "2.5.5",
+   "torch_cuda": "13.0",
+   "cudnn": 91900,
+   "torch_threads": 1,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA A100-SXM4-40GB",
+    "NVIDIA A100-SXM4-40GB",
+    "NVIDIA A100-SXM4-40GB",
+    "NVIDIA A100-SXM4-40GB"
+   ],
+   "gpu_driver": "620.70.10\n620.70.10\n620.70.10\n620.70.10"
+  },
+  "started_utc": "2026-12-15T07:42:34Z",
+  "finished_utc": "2026-12-15T07:44:13Z",
+  "command": [
+   "examples/multigpu_faults.py",
+   "--spawn",
+   "4",
+   "--backend",
+   "nccl",
+   "--device",
+   "cuda",
+   "--scenario",
+   "timeout",
+   "--nccl-async-error-handling",
+   "1",
+   "--out",
+   "runs/nccl_timeout_aeh1"
+  ]
+ }
+}
