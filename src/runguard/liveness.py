@@ -112,7 +112,8 @@ class Liveness:
         self.prefix = f"runguard/{run_key}"
         self.sidecar = Path(sidecar)
         self.heartbeat_s, self.stall_timeout_s = heartbeat_s, stall_timeout_s
-        self.on_report = on_report
+        self.on_report = on_report     # runs in the heartbeat thread: it must not block (a rank that
+        #                                stops beating looks dead to its peers)
         self.beat = 0
         self.last_step: int | None = None
         self.last_progress = time.monotonic()

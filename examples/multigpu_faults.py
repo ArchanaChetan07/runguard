@@ -91,6 +91,7 @@ import os
 import re
 import socket
 import sys
+import threading
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -283,10 +284,10 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None, att
                     leave({"kind": rep["kind"], "error": rep.get("error"), "suspects": rep.get("suspects"),
                            "diagnosis": rep.get("diagnosis")})
                 save()
-                # stay alive (and beating) while slower survivors finish their own diagnosis:
-                # gone earlier, a survivor that read the store later counted it as dead too
-                time.sleep(10 * cfg.heartbeat_s)
-                os._exit(0)
+                # exit a little later, and return now: this runs in RunGuard's heartbeat thread,
+                # which must keep beating while slower survivors finish their own diagnosis
+                # (blocked here, this rank looked dead to them)
+                threading.Timer(5 * cfg.heartbeat_s, os._exit, args=(0,)).start()
         guard.liveness.on_report = on_report
 
     def batch():
@@ -440,6 +441,7 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None, att
             leave({"kind": "failure", "error": f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}",
                    "suspects": res["failure"].get("suspects"), "diagnosis": res["failure"].get("diagnosis")})
         save()
+        time.sleep(5 * cfg.heartbeat_s)       # keep beating while slower survivors diagnose
         os._exit(0)
     res["rollback_checks"] = guard.monitor.rollback_checks
     res["violations"] = len(guard.integrity.violations)
