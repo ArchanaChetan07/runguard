@@ -287,7 +287,7 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None, att
                 # exit a little later, and return now: this runs in RunGuard's heartbeat thread,
                 # which must keep beating while slower survivors finish their own diagnosis
                 # (blocked here, this rank looked dead to them)
-                threading.Timer(5 * cfg.heartbeat_s, os._exit, args=(0,)).start()
+                threading.Timer(20 * cfg.heartbeat_s, os._exit, args=(0,)).start()
         guard.liveness.on_report = on_report
 
     def batch():
@@ -441,7 +441,8 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None, att
             leave({"kind": "failure", "error": f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}",
                    "suspects": res["failure"].get("suspects"), "diagnosis": res["failure"].get("diagnosis")})
         save()
-        time.sleep(5 * cfg.heartbeat_s)       # keep beating while slower survivors diagnose
+        time.sleep(20 * cfg.heartbeat_s)      # keep beating while slower survivors diagnose (one met its
+        #                                       error 7.5 s after the others: gloo, torchrun, 4 ranks)
         os._exit(0)
     res["rollback_checks"] = guard.monitor.rollback_checks
     res["violations"] = len(guard.integrity.violations)
