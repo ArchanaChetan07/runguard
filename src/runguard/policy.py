@@ -280,6 +280,26 @@ class Monitor:
         self._start_repro(step, rec, inc, expect_identical)
         return inc
 
+    def heal(self, step: int, source: dict | None = None) -> Incident | None:
+        """This replica's parameters and optimizer state were replaced by a healthy
+        peer's (a TorchFT heal), verified. An open `restart` incident (the replica was
+        asked to leave and come back) is resolved; a rollback or stop is not: a peer
+        holds the same trajectory, so healing cannot undo a divergence. Nothing is
+        compared afterwards, and the checkpoints stay: the state continues the job's
+        trajectory at `step`."""
+        inc = self.open
+        resolved = None
+        if inc is not None and inc.status == "action_required" and inc.action == "restart":
+            self.recoveries.append(self.n_steps)
+            inc.status = "resolved"
+            inc.closed_step = step
+            inc.add_evidence({"step": step, "kind": "healed", "source": source})
+            self.open = None
+            resolved = inc
+        self.nonfinite_run = 0
+        self.last_step = None
+        return resolved
+
     # -- rollback reproducibility -------------------------------------------------
     def _start_repro(self, step: int, rec: dict | None, inc: Incident | None, expect_identical: bool) -> None:
         if rec is None:

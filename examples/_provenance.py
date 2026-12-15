@@ -86,7 +86,10 @@ def source() -> dict:
     out = {"commit": commit, "trees": None, "dirty": None, "content_sha256": content_sha256()}
     if commit:
         out["trees"] = {t: _git("rev-parse", f"HEAD:{t}") for t in TRACKED}
-        st = _git("status", "--porcelain", "--untracked-files=normal", "--", *TRACKED)
+        # Python's bytecode caches are not source (content_sha256 skips them too); without
+        # PYTHONDONTWRITEBYTECODE, importing this module creates one and the checkout looked modified
+        st = _git("status", "--porcelain", "--untracked-files=normal", "--", *TRACKED,
+                  ":(exclude,glob)**/__pycache__/**", ":(exclude,glob)**/*.pyc")
         out["dirty"] = None if st is None else bool(st)
         out["describe"] = _git("describe", "--tags", "--always", "--dirty")
     else:

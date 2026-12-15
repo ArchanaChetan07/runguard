@@ -1,0 +1,5 @@
+# Direct runtime dependencies of the container image, pinned (torch is installed separately from
+# the CPU wheel index, see the Dockerfile). Transitive dependencies are resolved at build time and
+# recorded in /opt/runguard/requirements.lock inside the image and in its SBOM.
+numpy==2.5.5
+matplotlib==3.11.2

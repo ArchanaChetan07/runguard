@@ -89,7 +89,12 @@ _STATE_GLOBALS = {("collections", "deque"), ("numpy", "dtype"), ("numpy", "ndarr
                   ("numpy.core.multiarray", "_reconstruct"), ("numpy._core.multiarray", "_reconstruct"),
                   ("numpy.core.multiarray", "scalar"), ("numpy._core.multiarray", "scalar"),
                   ("numpy.random._pickle", "__bit_generator_ctor"), ("numpy.random._pickle", "__generator_ctor"),
-                  ("numpy.random._pickle", "__randomstate_ctor")}
+                  ("numpy.random._pickle", "__randomstate_ctor"),
+                  # numpy >= 2 pickles a Generator / RandomState with its bit generator's class and seed
+                  ("numpy.random._pcg64", "PCG64"), ("numpy.random._pcg64", "PCG64DXSM"),
+                  ("numpy.random._mt19937", "MT19937"), ("numpy.random._philox", "Philox"),
+                  ("numpy.random._sfc64", "SFC64"), ("numpy.random.bit_generator", "SeedSequence"),
+                  ("numpy.random.bit_generator", "__pyx_unpickle_SeedSequence")}
 
 
 class _StateUnpickler(pickle.Unpickler):
@@ -343,6 +348,8 @@ class RunGuard:
         self.closed = False
         self._pending_from_log = self._read_pending() if self.audit is not None and self.audit.seq > 0 else []
         self.liveness: Liveness | None = None
+        # continuing a log (a new process of the same run): incident ids go on from the last one
+        self.monitor.next_id = self._max_logged_incident() + 1
         self._write("header", None, {
             "runguard": __version__, "torch": torch.__version__, "run_name": run_name, "meta": meta or {},
             "world_size": self.world, "sharded": sharded, "replica_check": self.replica_check,
@@ -352,6 +359,7 @@ class RunGuard:
             if self.replica_check else None,
             "mode": self.cfg.mode, "strict_restore": self._strict(None),
             "continues_log": self.audit is not None and self.audit.seq > 0,
+            "first_incident_id": self.monitor.next_id,
             "config": self.cfg.to_dict()})
         self._ingest_rank_reports()
         if self.dist and self.cfg.liveness:
@@ -411,10 +419,12 @@ class RunGuard:
 
     def _read_pending(self) -> list[int]:
         last: dict = {}
+        self._pending_actions: dict = {}
         for r in read(self.audit_path):
             if r["kind"] == "incident":
                 last[r["data"]["id"]] = r["data"]["status"]
-            elif r["kind"] == "resume":
+                self._pending_actions[r["data"]["id"]] = r["data"].get("action")
+            elif r["kind"] in ("resume", "heal"):
                 for i in r["data"].get("resolves", []):
                     last[i] = "resolved"
         return [i for i, s in last.items() if s == "action_required"]
@@ -802,6 +812,8 @@ class RunGuard:
             elif k == "resume":           # later checkpoints belong to the abandoned trajectory
                 resolved.update(d.get("resolves", []))
                 ckpts = [c for c in ckpts if c["step"] <= r["step"]]
+            elif k == "heal":             # a verified heal resolves a restart; checkpoints stay
+                resolved.update(d.get("resolves", []))
         pending = max((i for i in incidents.values() if i["status"] == "action_required" and i["id"] not in resolved
                        and i["action"] in ("rollback", "restart", "stop")), key=lambda i: i["id"], default=None)
         before = math.inf
@@ -1200,6 +1212,33 @@ class RunGuard:
         if resolved is not None:
             self._write("incident", int(step), resolved.to_dict())
         self._log_rollback_check()
+        return data
+
+    def on_heal(self, step: int, *, verified: bool, source: dict | None = None, problems: list | None = None,
+                components: dict | None = None) -> dict:
+        """This replica's state was replaced by a peer's (a TorchFT heal), not loaded
+        from a checkpoint of its own. The integrity reference is dropped (the parameters
+        changed outside an optimizer step). If the heal was `verified`, a pending
+        `restart` (the replica left to be healed: an incident of this process or one
+        the previous process logged) is resolved; a pending rollback or stop is not.
+        No rollback check follows. Writes a `heal` record. Not a collective: call it on
+        the healed rank, from the main thread."""
+        self.integrity.reset()
+        self.stats.reset_history()
+        resolved = self.monitor.heal(int(step), source) if verified else None
+        resolves = [resolved.id] if resolved is not None else []
+        if verified:
+            acts = getattr(self, "_pending_actions", {})
+            restart = [i for i in self._pending_from_log if acts.get(i) == "restart"]
+            resolves = sorted({*resolves, *restart})
+            self._pending_from_log = [i for i in self._pending_from_log if i not in restart]
+        self._prev_key = None
+        self._flush()
+        data = {"verified": bool(verified), "source": source, "problems": list(problems or []), "resolves": resolves,
+                "components": components}
+        self._write("heal", int(step), data)
+        if resolved is not None:
+            self._write("incident", int(step), resolved.to_dict())
         return data
 
     # -- end -------------------------------------------------------------------------------
