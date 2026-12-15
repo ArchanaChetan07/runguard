@@ -1,0 +1,9 @@
+60 runs to do
+00:40:52 done ('convnet', 'grad_bitflip', 202) (cpu): exit 3221225786
+00:40:58 done ('convnet', 'grad_bitflip', 201) (cpu): exit 3221225786
+00:41:02 done ('convnet', 'grad_bitflip', 200) (cpu): exit 3221225786
+00:41:04 done ('convnet', 'grad_spike', 200) (cpu): exit 3221225786
+00:41:04 done ('convnet', 'grad_spike', 201) (cpu): exit 3221225786
+00:41:04 done ('convnet', 'grad_spike', 202) (cpu): exit 3221225786
+00:41:08 done ('gpt_preln', 'grad_spike', 201) (cuda): exit 3221225786
+^C
