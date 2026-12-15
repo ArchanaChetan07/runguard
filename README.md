@@ -23,8 +23,10 @@ planning. It should not be described as a fully autonomous distributed fault-tol
 - *Its detector's false-alarm bound is a theorem about a model of the telemetry, not a property
   of your run* ([assumptions](#what-the-detector-guarantees-and-what-it-assumes)). Rates are
   measured, on the runs listed.
-- *Distributed validation is narrow.* One node with 2 GPUs over NCCL, and 2 and 4 ranks over gloo.
-  Multi-node runs are untested.
+- *Distributed validation is narrow.* One node with 2 GPUs over NCCL, and 2 and 4 ranks over gloo
+  on CPU, including restarts by a supervisor after a kill mid-save, a kill or failure mid-step, a
+  hang and a process-group timeout ([results](results/distributed-restarts/README.md)). More than
+  2 ranks over NCCL, NVLink and multi-node runs are untested.
 
 | Requirement | How RunGuard does it |
 |---|---|
@@ -42,7 +44,7 @@ planning. It should not be described as a fully autonomous distributed fault-tol
 | 1 | Checkpoint completeness | **Done.** Full-state checkpoints (model, optimizer, scheduler, AMP scaler, every rank's RNG, data position) with per-component SHA-256 digests; file hash + pre-flight before loading; a restore that leaves a saved component out is flagged; the losses after a restore are compared with the original run's. A run that crashes and is restored in a new process ends **bitwise identical** to an uninterrupted run (weights and optimizer state, CPU and CUDA), and leaving out any one component is caught. |
 | 2 | Adam integrity checks | **Done; 0 false violations in 58 configurations on CPU and CUDA with torch 2.6 (11,600 clean steps) and in 32 CUDA configurations with torch 2.11 (6,400).** `v0.1.0` raised false violations with fused Adam on torch ≥ 2.10; `v0.1.1` fixes it. Expected values come from state recorded after the last verified step, never from the state under test. Detection probability of the sampled check measured against theory. Limits below (non-Adam update rules, bf16 weights, sampling). |
 | 3 | False-positive rate | **Measured, not a guarantee.** 18 clean 20,000-step runs, 6 architectures, CPU and CUDA (342,000 monitored steps), from a fresh clone: 2 detector alarms (0.006 per 1000 steps, 95% CI 0.001 to 0.021), both closed as benign without a halt; 0 would-be rollbacks; 0 integrity violations in 360,000 checked steps. On held-out OLMo pretraining the same detector ran *above* target (4.7% of windows). The 0.05 / 1000 steps figure stays a *design target*. |
-| 4 | Distributed GPU testing | **Done on one 2-GPU node.** Dead rank, hung rank, corrupted rank, silent gradient divergence and a full recovery (restart from a checkpoint, train on, identical weights on both ranks) pass over **NCCL on 2 × RTX PRO 4000 Blackwell**, started both by `torch.multiprocessing.spawn` and by `torchrun`, and over gloo on Linux and Windows. DeepSpeed ZeRO 0/1/2 passes on 2 GPUs over NCCL and on CPU. Not tested: more than one node, NVLink, more than 2 ranks over NCCL. Since `v0.1.1`: 4 ranks over gloo (CPU) agree on every decision and name the corrupted replica. |
+| 4 | Distributed GPU testing | **Done on one 2-GPU node.** Dead rank, hung rank, corrupted rank, silent gradient divergence and a full recovery (restart from a checkpoint, train on, identical weights on both ranks) pass over **NCCL on 2 × RTX PRO 4000 Blackwell**, started both by `torch.multiprocessing.spawn` and by `torchrun`, and over gloo on Linux and Windows. DeepSpeed ZeRO 0/1/2 passes on 2 GPUs over NCCL and on CPU. Not tested: more than one node, NVLink, more than 2 ranks over NCCL. Since `v0.1.1`: 4 ranks over gloo (CPU) agree on every decision and name the corrupted replica. Restarts (gloo, CPU, 2 and 4 ranks, `--spawn` and `torchrun --max-restarts`): a kill mid-`torch.save` (the torn file is rejected by the pre-flight), a kill inside `optimizer.step()`, a hang, and a restart on another world size (refused) pass. Two fail and are open: a one-rank failed step swallowed by the loop is caught only by the next replica check, and after a process-group timeout the failure report does not name the hung rank ([results/distributed-restarts](results/distributed-restarts/README.md)). |
 | 5 | Recovery safety | **Done.** Shadow mode by default; `watch` never halts; enforce mode re-hashes the target before loading, rejects changed checkpoints, escalates to `stop` after 2 recoveries in 2000 steps, and checks the restored run against the original. Since `v0.1.1` (unreleased): enforce mode recovers only to complete, hashed checkpoints (`stop` otherwise); restores are strict; `load_checkpoint()` unpickles exactly the bytes it checked, tensors only. |
 
 Details and evidence for each are in [Results](#results).
@@ -613,11 +615,43 @@ collective. Two changes fixed this before the freeze:
 
 With them, `hung` passes over NCCL under both launchers, and over gloo.
 
+**Restarts** (`results/distributed-restarts/`, gloo on CPU, from a fresh clone of `58f8ffe`).
+Six more scenarios end in a supervisor restart. The fault happens in the first attempt only;
+the restarted job resumes through `resume_plan()`, `load_checkpoint()` and the strict `restore()`
+on the same audit log.
+
+| Scenario | Expected | spawn, 2 ranks | spawn, 4 | torchrun, 4 |
+|---|---|---|---|---|
+| rank 0 killed half-way through `torch.save` of an overwritten `latest.pt` | the pre-flight rejects the torn file; the plan falls back to the previous checkpoint; training finishes with identical weights | pass | pass | pass |
+| rank W-1 killed inside `optimizer.step()` | restart, resume, finish | pass | pass | pass |
+| `optimizer.step()` raises half-way on rank W-1, and the loop swallows it | restart naming W-1, exit 75, the restart plan honoured | **fail** | pass | pass |
+| rank W-1 hangs, PG timeout (20 s) below RunGuard's stall timeout | survivors' failure reports name W-1 | **fail** | **fail** | **fail** |
+| the same hang, stall timeout (15 s) below the PG timeout | survivors name W-1 within 18 s, exit 75, resume | pass | pass | pass |
+| restart on half the ranks | `RestoreError` (world size) before loading, on every rank | pass | pass | pass |
+
+The two failures are RunGuard's:
+- **A failed optimizer step swallowed on one rank passes the integrity checks.** The step left
+  no recorded state, so the next between-step check had nothing to compare with. The replica
+  check caught the divergence 30 steps later. With 2 ranks, the rollback check after the restart
+  then compared against those corrupted steps and wrongly reported the exact restore as a
+  `mismatch`.
+- **After a process-group timeout, `record_failure()` names nobody.** It says the error came
+  from the rank's own code, because the reporting rank is no longer inside the collective.
+  Setting `stall_timeout_s` below the PG timeout avoids this.
+
+Also found:
+- After a hard kill, RunGuard's rollback check has no reference, because losses since the last
+  telemetry flush are lost.
+- With more than 2 ranks, a restore in a new process is close but not bit-exact. This is
+  PyTorch: DDP's first step after the restart uses its initial bucket layout. One zero-loss
+  backward before the first real step makes it exact.
+
 **Not covered.**
 - More than one node, or more than 2 ranks over NCCL.
 - NVLink: the two GPUs talk over PCIe.
 - NCCL's own watchdog timeouts, which abort the process group after its timeout (10 minutes by
-  default). RunGuard reports the stall well before that, and does not stop the job.
+  default). The gloo timeout above raises in the loop instead; under NCCL that depends on
+  `TORCH_NCCL_ASYNC_ERROR_HANDLING` and has not been run.
 
 ### 5. Recovery safety
 
@@ -721,9 +755,13 @@ Measure on your own hardware with `examples/overhead.py`.
 - Replica checks require bitwise-identical replicas (true for DDP / ZeRO-1/2 on homogeneous
   hardware); they are off for ZeRO-3. FSDP and ZeRO-3 are untested.
 - NCCL was tested on one node with 2 GPUs over PCIe; multi-node runs, NVLink and more than 2
-  ranks over NCCL are untested (4 ranks over gloo on CPU are). Untested failure points: a failure
-  during a checkpoint save, during an optimizer step on one rank only, and a process-group timeout
-  under NCCL's own watchdog.
+  ranks over NCCL are untested (4 ranks over gloo on CPU are). A kill during a checkpoint save,
+  a kill or failure during one rank's optimizer step, and a process-group timeout are tested
+  over gloo only (`results/distributed-restarts/`). Two are open problems:
+  - a failed step that the loop swallows on one rank is caught only by the next replica check;
+  - after a process-group timeout, the failure report names no suspect.
+
+  Keep `stall_timeout_s` below the process-group timeout.
 - Liveness needs a reachable c10d store; when the store's host is the one that failed, every peer
   is reported as unknown.
 - **Audit logs identify the machine.** They record checkpoint paths as given (absolute paths

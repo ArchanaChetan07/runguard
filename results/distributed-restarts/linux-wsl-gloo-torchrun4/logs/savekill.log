@@ -1,0 +1,13 @@
+[Gloo] Rank [Gloo] Rank 0 is connected to 23 is connected to  peer ranks. 3Expected number of connected peer ranks is :  peer ranks. 3Expected number of connected peer ranks is : 3
+
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+W1214 16:48:58.408000 838 torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 843 closing signal SIGTERM
+W1214 16:48:58.409000 838 torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 844 closing signal SIGTERM
+W1214 16:48:58.409000 838 torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 845 closing signal SIGTERM
+E1214 16:48:58.425000 838 torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: -9) local_rank: 0 (pid: 842) of binary: ~/ds-venv/bin/python
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 2 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+savekill PASS: attempts 2; audit log verifies=True replays=True; rank 0 killed after 5262962 bytes of latest.pt; torch.load of it: RuntimeError: PytorchStreamReader failed reading zip archive: failed finding central directory; pre-flight: [(150, 'runs/gloo_torchrun4/savekill/latest.pt', False, 'checkpoint file(s) changed since they were saved (sha256 393a156a7a6d '), (100, 'runs/gloo_torchrun4/savekill/ckpt100.pt', True, '')]; plan target {2: 100, 3: 100, 0: 100, 1: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {2: 'close', 3: 'close', 0: 'close', 1: 'close'}; losses after the restart vs the first attempt (verdict, compared, worst) [('close', 20, 0.0), ('close', 20, 0.0), ('close', 20, 0.0), ('close', 20, 8.6e-08)]; last decision {2: [299, 'continue'], 3: [299, 'continue'], 0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True

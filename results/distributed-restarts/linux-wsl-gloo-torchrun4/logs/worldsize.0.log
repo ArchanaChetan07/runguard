@@ -1,0 +1,58 @@
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank [Gloo] Rank 2 is connected to 33 peer ranks.  is connected to Expected number of connected peer ranks is : 33 peer ranks. Expected number of connected peer ranks is : 
+3
+E1214 16:53:28.114000 1126 torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: 75) local_rank: 0 (pid: 1130) of binary: ~/ds-venv/bin/python
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/run.py", line 995, in <module>
+    main()
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 362, in wrapper
+    return f(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/run.py", line 991, in main
+    run(args)
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/run.py", line 982, in run
+    elastic_launch(
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 170, in __call__
+    return launch_agent(self._config, self._entrypoint, list(args))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 317, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+examples/multigpu_faults.py FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-12-14_16:53:28
+  host      : <host>.localdomain
+  rank      : 1 (local_rank: 1)
+  exitcode  : 75 (pid: 1131)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[2]:
+  time      : 2026-12-14_16:53:28
+  host      : <host>.localdomain
+  rank      : 2 (local_rank: 2)
+  exitcode  : 75 (pid: 1132)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[3]:
+  time      : 2026-12-14_16:53:28
+  host      : <host>.localdomain
+  rank      : 3 (local_rank: 3)
+  exitcode  : 75 (pid: 1133)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-12-14_16:53:28
+  host      : <host>.localdomain
+  rank      : 0 (local_rank: 0)
+  exitcode  : 75 (pid: 1130)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================

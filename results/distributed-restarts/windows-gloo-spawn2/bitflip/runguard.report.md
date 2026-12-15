@@ -1,0 +1,72 @@
+# RunGuard recovery report: mg-bitflip
+
+> **Action required: RESTART** (incident #1, optimizer_state_corruption, decided at step 151). optimizer-state invariant failed at step 151: between_exp_avg on blocks.1.qkv.weight (rank 1); worst |observed - expected| is 3.82e+44x the float tolerance. The state is not what the optimizer computes: suspect hardware or memory corruption. Restart: take the node of suspect rank(s) [1] out of service, roll back to the checkpoint at step 100 (runs\gloo_spawn2\bitflip\ckpt100.pt, verified: update_recomputed, complete).
+
+## Audit trail
+
+- Log: `runguard.jsonl`, 10 records, hash chain **intact**
+- Head hash: `57195358810445e2a2a4ce1ddf4f5072df1fea14c0db54be114335ec37561541`
+- Replay: the policy re-run on the 152 logged steps **reproduces all 2 logged decisions**.
+- Check it yourself: `runguard verify <log>` and `runguard replay <log>`.
+
+## Run
+
+| | |
+|---|---|
+| RunGuard / torch | 0.1.1 / 2.6.0+cu124 |
+| Mode | enforce (the loop acts on rollback / restart / stop) |
+| Optimizer | AdamW (integrity level `update_recomputed`: between-step exact checks, in-step moment-sum identities, and the Adam / AdamW update recomputed in float64 on sampled elements (sampled: see coverage)) |
+| World size | 2 (replicated; replica checks: sum + bit-exact limb checksums) |
+| Steps monitored | 152 (steps 0 to 151) |
+| Detector alarms | 0 |
+| Incidents | 1: 1 optimizer_state_corruption |
+| Checkpoints registered | 1 (1 verified, 1 complete, 1 hashed on disk, 0 rejected) |
+| Restores | 0; rollback checks: none |
+| Rank reports | 0 |
+| Integrity | 152 steps checked, 0 violations; level `update_recomputed`; update recomputed for 8 of 37 tensors per checked step, 64 elements each (1,216 tensor recomputations); a one-step fault on one whole tensor is caught with p = 0.216 when it falls on a checked step; a persistent one within 9 steps whose sample was recomputed |
+
+Run metadata: attempt=0, backend=gloo, device=cpu, world=2
+
+![loss and incidents](runguard.report.png)
+
+## Incidents
+
+### #1 optimizer_state_corruption: optimizer state corrupted (invariant violated)
+
+| | |
+|---|---|
+| Trigger | integrity at step 151 |
+| Recommendation | **restart** (stop, replace the suspect node, restart from a checkpoint) |
+| Status | **action required** |
+| Rollback target | step 100, `runs\gloo_spawn2\bitflip\ckpt100.pt` (verified) |
+| Suspect ranks | [1] |
+
+**Why.** optimizer-state invariant failed at step 151: between_exp_avg on blocks.1.qkv.weight (rank 1); worst |observed - expected| is 3.82e+44x the float tolerance. The state is not what the optimizer computes: suspect hardware or memory corruption. Restart: take the node of suspect rank(s) [1] out of service, roll back to the checkpoint at step 100 (runs\gloo_spawn2\bitflip\ckpt100.pt, verified: update_recomputed, complete).
+
+| step | rank | check | tensor | expected | observed | x tolerance |
+|---|---|---|---|---|---|---|
+| 151 | 1 | between_exp_avg | blocks.1.qkv.weight | -8.2038683e-07 | -1.5436665e+31 | 3.82e+44 |
+
+## Checkpoints
+
+| step | path | optimizer state verified | complete | file sha256 | pre-flight |
+|---|---|---|---|---|---|
+| 100 | `runs\gloo_spawn2\bitflip\ckpt100.pt` | yes | yes | `16c284a9eead0163` | - |
+
+Verified: the state saved equals the optimizer state the integrity checks last confirmed, on every rank. Complete: model, optimizer, every rank's RNG and data position were saved (`capture`). The file hash is taken after saving (`checkpoint_saved`) and checked again before a recovery loads it. Rollback and restart targets prefer verified, complete checkpoints; in enforce mode only complete, hashed ones are used. What verified covers depends on the optimizer's integrity level (above).
+
+## Decision timeline
+
+| step | decision | incident | classification |
+|---|---|---|---|
+| 0 | continue | - | - |
+| 151 | restart | 1 | optimizer_state_corruption |
+
+## Method
+
+- **Detector**: e-detector (conformal p-values, calibrated tail e-values, mixture Shiryaev-Roberts) over loss, gnorm, gmax, uratio, stale, curv. Alarm threshold 2e+04 = 1000 / 0.05: the design target is at most 0.05 false alarms per 1000 steps. That bound is a theorem for valid e-values; it assumes exchangeable residuals and a calibration that matches the run, neither of which a training run guarantees (README: what the detector assumes). Calibration: 29 small byte-level GPT runs, stable controls (spikewatch results/small_eval.json); measured false-alarm rates are in the README. Armed after step 150.
+- **Optimizer-state integrity**, checked every 1 step(s): the state must be unchanged between steps and while AMP skips a step; Adam sum invariants (sum m' = b1 sum m + (1-b1) sum g, same for v with g^2, accumulated in float64) at every checked step; and the update itself recomputed in float64 at 64 random elements of 8 tensors per checked step (round robin), from the step's own hyperparameters. Expected values come from the state recorded after the last verified step, not from the state being checked. Tolerances are float rounding bounds (rtol 1e-05), not learned. This run's optimizer is covered at level `update_recomputed`: between-step exact checks, in-step moment-sum identities, and the Adam / AdamW update recomputed in float64 on sampled elements (sampled: see coverage).
+- **Recovery safety**: in shadow mode nothing is acted on. In enforce mode only rollback / restart / stop halt the loop (watch never does); the target checkpoint's files are re-hashed before loading and a changed one is rejected; after 2 recoveries within 2000 steps the next hard decision is stop; after a restore the first 20 losses are compared with the original run's, and when they are bit-exact up to 200 more (rollback check); a restore that leaves a saved component out is flagged incomplete. Enforce mode recovers only to checkpoints with complete training state and a file hash (otherwise: stop), and restores strictly: a missing or mismatched component, another world size or CUDA device count rejects the checkpoint instead of continuing.
+- **Spike vs divergence**: a loss excursion opens at > max(8.0 sigma, 0.05 x baseline) over the median of the previous 100 losses. Recovered = 20 consecutive losses back within max(3.0 sigma, 0.01 x baseline) -> continue. Divergence = no recovery within 300 steps, the median of 5 consecutive losses more than 3.0 x baseline above it, non-finite state, or 3 consecutive non-finite steps -> rollback to a checkpoint at least 50 steps before the incident opened. Alarms without a loss excursion close as benign after 100 quiet steps.
+- **Hardware suspicion** (restart): integrity violations, or replicas holding different weights (checked every 50 steps).
+- These rules are policy, stated here so the recommendation can be checked; they are not a learned classifier.

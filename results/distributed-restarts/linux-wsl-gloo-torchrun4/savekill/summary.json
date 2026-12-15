@@ -1,0 +1,51 @@
+{
+ "scenario": "savekill",
+ "ok": true,
+ "detail": "attempts 2; audit log verifies=True replays=True; rank 0 killed after 5262962 bytes of latest.pt; torch.load of it: RuntimeError: PytorchStreamReader failed reading zip archive: failed finding central directory; pre-flight: [(150, 'runs/gloo_torchrun4/savekill/latest.pt', False, 'checkpoint file(s) changed since they were saved (sha256 393a156a7a6d '), (100, 'runs/gloo_torchrun4/savekill/ckpt100.pt', True, '')]; plan target {2: 100, 3: 100, 0: 100, 1: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {2: 'close', 3: 'close', 0: 'close', 1: 'close'}; losses after the restart vs the first attempt (verdict, compared, worst) [('close', 20, 0.0), ('close', 20, 0.0), ('close', 20, 0.0), ('close', 20, 8.6e-08)]; last decision {2: [299, 'continue'], 3: [299, 'continue'], 0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True",
+ "backend": "gloo",
+ "device": "cpu",
+ "world": 4,
+ "restarts": 1,
+ "attempt": 0,
+ "provenance": {
+  "source": {
+   "commit": "58f8ffee6ad5825e430ece527857f071c8d06f63",
+   "trees": {
+    "src": "98614a22e39a6aee9dda8f87d78d8d53f0d4b5d9",
+    "examples": "be01153d7f0561f40e41338468228b0bd63928f3",
+    "scripts": "11d75b58c8e0fc6c19033e07a231982f531572af",
+    "tests": "313d629604e16d609c1bc2a5c7404d336e3c2a52",
+    "pyproject.toml": "bffef3223b4d74bbd1d859531c704406c224622b"
+   },
+   "dirty": false,
+   "content_sha256": "13c2c1dd53715d2d1f7962d1f140fffe6a0f219caad8b85b0c5ef6e1fdbe5e4a",
+   "describe": "v0.1.1-14-g58f8ffe"
+  },
+  "environment": {
+   "python": "3.12.3",
+   "os": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+   "machine": "x86_64",
+   "processor": "x86_64",
+   "cpu_count": 24,
+   "torch": "2.10.0+cpu",
+   "numpy": "2.5.5",
+   "torch_cuda": null,
+   "cudnn": null,
+   "torch_threads": 1,
+   "deterministic_algorithms": false
+  },
+  "started_utc": "2026-12-15T00:48:59Z",
+  "finished_utc": "2026-12-15T00:49:26Z",
+  "command": [
+   "examples/multigpu_faults.py",
+   "--scenario",
+   "savekill",
+   "--backend",
+   "gloo",
+   "--device",
+   "cpu",
+   "--out",
+   "runs/gloo_torchrun4"
+  ]
+ }
+}

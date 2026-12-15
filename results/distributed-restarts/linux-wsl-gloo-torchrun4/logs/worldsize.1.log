@@ -1,0 +1,3 @@
+[Gloo] Rank [Gloo] Rank 1 is connected to 01 is connected to  peer ranks. 1Expected number of connected peer ranks is :  peer ranks. 1Expected number of connected peer ranks is : 1
+
+worldsize PASS: attempts 2; audit log verifies=True replays=True; first attempt: 4 ranks, exit codes [75, 75, 75, 75]; restarted on [2] ranks: plan target {0: 100, 1: 100}; restore refused: ['rank 0: world size: saved with 4 ranks, running on 2 (per-rank RNG and data positions cannot be mapped)', 'rank 1: world size: saved with 4 ranks, running on 2 (per-rank RNG and data positions cannot be mapped)']; state unchanged [True, True]; plan after the refusal ok=[False, False]

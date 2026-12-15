@@ -1,0 +1,13 @@
+[Gloo] Rank [Gloo] Rank 0 is connected to 13 is connected to  peer ranks. 3Expected number of connected peer ranks is :  peer ranks. 3Expected number of connected peer ranks is : 3
+
+[Gloo] Rank [Gloo] Rank 3 is connected to 32 peer ranks.  is connected to Expected number of connected peer ranks is : 33 peer ranks. Expected number of connected peer ranks is : 
+3
+W1214 16:49:45.707000 895 torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 899 closing signal SIGTERM
+W1214 16:49:45.707000 895 torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 900 closing signal SIGTERM
+W1214 16:49:45.708000 895 torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 901 closing signal SIGTERM
+E1214 16:49:45.724000 895 torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: -9) local_rank: 3 (pid: 902) of binary: ~/ds-venv/bin/python
+[Gloo] Rank 2 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+stepkill PASS: attempts 2; audit log verifies=True replays=True; rank 3 killed in optimizer.step at step 120 after 18 of 37 tensors; plan target {2: 100, 3: 100, 0: 100, 1: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {2: 'no_reference', 3: 'no_reference', 0: 'no_reference', 1: 'no_reference'}; losses after the restart vs the first attempt (verdict, compared, worst) [('exact', 19, 0.0), ('exact', 20, 0.0), ('exact', 19, 0.0), ('close', 19, 8.6e-08)]; last decision {2: [299, 'continue'], 3: [299, 'continue'], 0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True
