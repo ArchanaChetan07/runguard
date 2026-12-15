@@ -493,6 +493,32 @@ def report_lines(res: dict) -> list[str]:
                for d in cols}
         add("| all drift | " + " | ".join(str(tot[d]) for d in cols) + " |")
         add("")
+    add("### Clean runs, all six signals (the in-loop configuration)")
+    add("")
+    add("These replay the false-alarm study's audit logs, which hold every signal, with the rules off (v1) and "
+        "at the shipped thresholds (v2). Alarm events after burn-in, per 1000 steps (95% CI):")
+    add("")
+    add("| runs | steps | v1 | v2 | v2 alarms by rule |")
+    add("|---|---|---|---|---|")
+    groups = (("calibration seeds 0-1", ("_s0", "_s1")), ("evaluation seed 2", ("_s2",)))
+    for label, suf in groups:
+        R = [r for r in six["fa"] if r["run"].endswith(suf)]
+        n = sum(r["steps"] - de.BURN_IN for r in R)
+        k = {tag: sum(de.events(r[tag]["alarm"]) for r in R) for tag in ("v1", "v2")}
+        br = {x: sum(r["v2"]["by_rule"][x] for r in R) for x in ("sr", "fast", "cusum")}
+        add(f"| {label} | {n:,} | {_rate(de.rate(k['v1'], n))} | {_rate(de.rate(k['v2'], n))} | "
+            + ", ".join(f"{x} {v}" for x, v in br.items()) + " |")
+    R = [r for r in six["drift"] if r["scenario"] == "clean"]
+    n = sum(r["steps"] - de.BURN_IN for r in R)
+    k = {tag: sum(de.events(r[tag]["alarm"]) for r in R) for tag in ("v1", "v2")}
+    add(f"| the drift study's clean controls | {n:,} | {_rate(de.rate(k['v1'], n))} | "
+        f"{_rate(de.rate(k['v2'], n))} | |")
+    add("")
+    add("With all six signals, the shipped rules raise false alarms at about the design target, 0.05 per 1000 "
+        "steps. The published detector ran at a fifth of that. This is the cost of the detection gain in "
+        "section 1. No clean run produced a would-be halt: every added incident closed as "
+        "`benign_fluctuation` (section 4).")
+    add("")
     add("The same drift runs replayed from their audit logs with all six signals (the in-loop configuration), "
         "published detector against detector with rules (design-target point):")
     add("")
@@ -592,8 +618,20 @@ def report_lines(res: dict) -> list[str]:
         add(f"- `{f}`: RunGuard {_pct(row[P2]['detection_rate'])}, CUSUM {_pct(row['cusum']['detection_rate'])}, "
             f"Page-Hinkley {_pct(row['page_hinkley']['detection_rate'])}.")
     add("")
+    d1 = sum(len([x for x in r["v1"]["alarm"] if x >= de.BURN_IN]) for r in six["drift"] if r["scenario"] != "clean")
+    d2 = sum(len([x for x in r["v2"]["alarm"] if x >= de.BURN_IN]) for r in six["drift"] if r["scenario"] != "clean")
+    tot = {d: sum(row[d]["events"] for sc, row in t["drift_by_scenario"].items() if sc != "clean")
+           for d in (V2, "cusum", "page_hinkley")}
+    add("")
+    add(f"**The gain is paid in false alarms, most of all under drift.** In-loop, on the drift runs, alarms rose "
+        f"from {d1} to {d2}, most of them CUSUM alarms at learning-rate restarts and at the mixture switch. On "
+        f"the same drift series offline, v2 raised {tot[V2]} alarm events against CUSUM's {tot['cusum']} and "
+        f"Page-Hinkley's {tot['page_hinkley']}. It inherits the baselines' drift sensitivity along with their "
+        "sensitivity to mild faults. None of these alarms became a would-be halt.")
+    add("")
     add("At the matched point, the e-detector spends the whole false-alarm budget alone, and the rules cannot "
-        "add much without exceeding it. A detector tuned to that rate is still behind CUSUM.")
+        "add much without exceeding it. Tuned to that rate, the detector with the rules is still behind CUSUM "
+        f"({_pct(m['faults_all'][V2]['detection_rate'])} against {_pct(m['faults_all']['cusum']['detection_rate'])}).")
     add("")
     add("## Limits")
     add("")

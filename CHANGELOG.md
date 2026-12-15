@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Detector: fast-path and CUSUM rules (docs/detector_v2.md)
+
+- `FastRules` (`Config.fast_sigma`, `cusum_h`, `cusum_k`): a one-step rule and a one-sided CUSUM on the
+  loss and gradient-norm residuals, beside the e-detector. Off by default and in configs from older
+  logs, which replay unchanged. `Config.small_run()` enables them at 14.40 and 28.29, tuned on the
+  false-alarm study's seeds 0-1 to the design target.
+- Measured (`results/detector-v2/`): 88% of 216 injected faults detected at the design-target
+  thresholds (62% before; CUSUM and Page-Hinkley 88%); false alarms on clean runs rose from about 0.005
+  to 0.05 per 1000 steps, and under drift from 10 to 60 alarms; no would-be halt from any of them.
+  New corruption study: gradient faults and optimizer-state faults evaluated separately.
+
 ### TorchFT integration and container image
 
 Validated with real TorchFT (`torchft-nightly 2026.12.11`) on CPU over gloo, two replica groups as
