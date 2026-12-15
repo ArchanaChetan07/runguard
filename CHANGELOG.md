@@ -2,9 +2,12 @@
 
 ## Unreleased
 
-### In progress: TorchFT integration and container image (branch `torchft-ghcr`)
+### TorchFT integration and container image
 
-Not yet validated against a real TorchFT installation; the tests below use a mocked Manager.
+Validated with real TorchFT (`torchft-nightly 2026.12.11`) on CPU over gloo, two replica groups as
+separate processes on one machine; not yet on GPUs (NCCL), multi-node, or with more than one worker
+per replica group ([`docs/distributed_validation.md`](docs/distributed_validation.md)). The container
+image was built and smoke-tested locally; it is published to GHCR only from a release.
 
 - **`runguard.integrations.torchft`** (optional, Linux; importing it does not import TorchFT):
   `TorchFTGuard` runs RunGuard alongside a TorchFT `Manager`, one RunGuard and one audit log per
@@ -26,7 +29,8 @@ Not yet validated against a real TorchFT installation; the tests below use a moc
   Python / torch versions, the wheel tested from a clean virtual environment), and
   `publish-ghcr.yml` (release tag or manual run: tests, build, smoke test, push with SBOM and
   provenance, immutable tags). The PyPI workflow now runs the tests first.
-- **Tests:** `tests/test_torchft_mock.py` (15 tests, mocked Manager, one process).
+- **Tests:** `tests/test_torchft_mock.py` (15 tests, mocked Manager, one process) and
+  `examples/torchft_faults.py` (real TorchFT: normal, veto, heal, stop, divergence).
 
 ### Code-review changes
 
