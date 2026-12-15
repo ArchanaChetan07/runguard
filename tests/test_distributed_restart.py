@@ -74,6 +74,10 @@ def _train(rank, world, port, out, saves, kill_at):
             dist.barrier()
             guard.checkpoint_saved(path)
     guard.close(report=False)
+    # every rank leaves together: rank 0 hosts the c10d store that the others' heartbeat threads
+    # use, and a rank that exits first can abort a peer still shutting down (SIGABRT, "terminate
+    # called without an active exception", seen on 2-vCPU CI runners)
+    dist.barrier()
     dist.destroy_process_group()
 
 
@@ -93,6 +97,10 @@ def _resume(rank, world, port, out):
                    after=guard.resume_plan()["ok"])
     guard.close(report=False)
     (Path(out) / f"resume{rank}.json").write_text(json.dumps(res))
+    # every rank leaves together: rank 0 hosts the c10d store that the others' heartbeat threads
+    # use, and a rank that exits first can abort a peer still shutting down (SIGABRT, "terminate
+    # called without an active exception", seen on 2-vCPU CI runners)
+    dist.barrier()
     dist.destroy_process_group()
 
 

@@ -54,6 +54,10 @@ def _worker(rank, world, port, out_dir, scenario):
             break
     guard.close(report=rank == 0)
     (Path(out_dir) / f"rank{rank}.json").write_text(json.dumps(actions))
+    # every rank leaves together: rank 0 hosts the c10d store that the others' heartbeat threads
+    # use, and a rank that exits first can abort a peer still shutting down (SIGABRT, "terminate
+    # called without an active exception", seen on 2-vCPU CI runners)
+    dist.barrier()
     dist.destroy_process_group()
 
 
