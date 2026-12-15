@@ -58,7 +58,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 
 from .config import Config
-from .detector import EDetector
+from .detector import EDetector, FastRules
 
 ACTIONS = ("continue", "watch", "rollback", "restart", "stop")
 HALT = ("rollback", "restart", "stop")
@@ -172,8 +172,10 @@ class Monitor:
     def __init__(self, config: Config):
         self.cfg = config
         self.pc = config.policy
+        rules = FastRules(getattr(config, "fast_sigma", None), getattr(config, "cusum_h", None),
+                          getattr(config, "cusum_k", 0.5))
         self.detector = EDetector(config.signals, config.calibrators, config.threshold, config.burn_in,
-                                  seed=config.seed)
+                                  seed=config.seed, rules=rules)
         self.base = LossBaseline(self.pc.baseline_window, self.pc.min_baseline)
         self.incidents: list[Incident] = []
         self.next_id = 1
@@ -434,8 +436,11 @@ class Monitor:
         if out.alarm:
             inc.alarms += 1
             inc.last_alarm_step = inp.step
-            inc.add_evidence({"step": inp.step, "kind": "detector_alarm", "log_stat": out.log_stat,
-                              "signals": self.detector.explain(inp.step)})
+            ev = {"step": inp.step, "kind": "detector_alarm", "log_stat": out.log_stat,
+                  "signals": self.detector.explain(inp.step)}
+            if out.rule not in (None, "sr"):     # the residual rules (FastRules); absent for the e-detector
+                ev["rule"] = out.rule
+            inc.add_evidence(ev)
         for v in inp.violations:
             inc.add_evidence({"step": inp.step, "kind": "integrity_violation", **v})
         if inp.replica_mismatch:

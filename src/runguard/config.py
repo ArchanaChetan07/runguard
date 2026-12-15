@@ -79,6 +79,9 @@ class Config:
     alarm_window: int = 1000       # error budget: at most alarm_alpha false alarms expected
     alarm_alpha: float = 0.05      #   per alarm_window steps (a design target; see README for measurements)
     burn_in: int = 2000            # steps before the detector may alarm (warmup is not "normal")
+    fast_sigma: float | None = None  # one-step rule on the loss / gnorm residual (FastRules); None: off
+    cusum_h: float | None = None     # CUSUM rule on the same residuals; None: off. Both off in logs
+    cusum_k: float = 0.5             #   written before they existed, so those logs replay unchanged
     stats_every: int = 10          # optimizer statistics (gnorm..curv) cadence
     integrity_every: int = 1       # optimizer-state invariant checks cadence
     integrity_rtol: float = 1e-5

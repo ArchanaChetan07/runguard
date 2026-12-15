@@ -211,8 +211,13 @@ def baseline_alarms(kind: str, zl, zg, nf, h: float, start: int = 0) -> list[int
     return out
 
 
+MONITOR_KW: dict = {}    # Config overrides for the replays (examples/detector_v2.py sets the residual rules)
+
+
 def new_monitor() -> Monitor:
-    cfg = Config.small_run()         # shadow mode, seed 0, burn_in 1000, threshold 20,000
+    """small_run() as evaluated in docs/detector_evaluation.md: shadow mode, seed 0, burn-in 1000,
+    threshold 20,000, and the residual rules (FastRules) off unless MONITOR_KW sets them."""
+    cfg = Config.small_run(**{"fast_sigma": None, "cusum_h": None, **MONITOR_KW})
     assert cfg.burn_in == BURN_IN
     return Monitor(cfg)
 

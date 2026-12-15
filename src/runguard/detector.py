@@ -174,6 +174,30 @@ class DetectorStep:
     e: float                     # combined e-value
     pvals: dict[str, float]      # this step's p-value per observed signal
     resid: dict[str, float]
+    rule: str | None = None      # what raised the alarm: "sr", "fast" or "cusum"
+
+
+@dataclass
+class FastRules:
+    """Two rules on the same robust residuals the e-detector uses, beside it (off unless set).
+
+    fast   one step: an alarm when a residual is at least `fast_sigma` (an isolated
+           extreme value: one e-value can never lift R_t to the threshold alone)
+    cusum  one-sided CUSUM per signal, C_t = max(0, C_(t-1) + r_t - cusum_k); an alarm at
+           C_t >= cusum_h (a mild, sustained shift that the conformal p-values absorb)
+
+    Both are thresholds on residuals, not e-values: the G-rate theorem does not cover
+    them. Their thresholds were tuned on clean runs to a false-alarm budget
+    (docs/detector_v2.md). They watch only `signals`, are silent before burn-in, and
+    every alarm (from any rule) restarts the e-detector and the CUSUMs."""
+    fast_sigma: float | None = None
+    cusum_h: float | None = None
+    cusum_k: float = 0.5
+    signals: tuple[str, ...] = ("loss", "gnorm")
+
+    @property
+    def active(self) -> bool:
+        return self.fast_sigma is not None or self.cusum_h is not None
 
 
 DEFAULT_LAMBDAS = (0.05, 0.2, 0.5, 0.8)
@@ -183,7 +207,8 @@ class EDetector:
     """Mixture Shiryaev-Roberts e-detector over several signal streams."""
 
     def __init__(self, specs: list[SignalSpec], calibrators: dict[str, Calibrator] | None, threshold: float,
-                 burn_in: int, lambdas=DEFAULT_LAMBDAS, weights: dict[str, float] | None = None, seed: int = 0):
+                 burn_in: int, lambdas=DEFAULT_LAMBDAS, weights: dict[str, float] | None = None, seed: int = 0,
+                 rules: FastRules | None = None):
         calibrators = calibrators or {}
         # fresh copies: a calibrator carries per-stream state
         self.streams = {s.name: SignalStream(s, Calibrator.from_dict(calibrators.get(s.name, Calibrator()).to_dict()),
@@ -198,6 +223,9 @@ class EDetector:
         self.n_alarms = 0
         # per-signal tail history (for explaining an alarm): (step, p) of recent observations
         self.recent_p = {s.name: deque(maxlen=64) for s in specs}
+        self.rules = rules if rules is not None and rules.active else None
+        self.cusum = {name: 0.0 for name in (self.rules.signals if self.rules else ())}
+        self.alarms_by_rule = {"sr": 0, "fast": 0, "cusum": 0}
 
     def update(self, step: int, values: dict[str, float]) -> DetectorStep:
         armed = step >= self.burn_in
@@ -222,11 +250,27 @@ class EDetector:
         self.logR = np.logaddexp(self.logR, 0.0) + inc
         m = float(np.max(self.logR))
         lr = m + math.log(float(np.mean(np.exp(self.logR - m))))
-        alarm = lr >= self.log_c
+        rule = "sr" if lr >= self.log_c else None
+        if self.rules is not None and armed:
+            rl = self.rules
+            for name in rl.signals:
+                r = resid.get(name)
+                if r is None or not math.isfinite(r):
+                    continue
+                if rl.cusum_h is not None:
+                    self.cusum[name] = max(0.0, self.cusum[name] + r - rl.cusum_k)
+                    if rule is None and self.cusum[name] >= rl.cusum_h:
+                        rule = "cusum"
+                if rule is None and rl.fast_sigma is not None and r >= rl.fast_sigma:
+                    rule = "fast"
+        alarm = rule is not None
         if alarm:
             self.logR[:] = -np.inf
+            for name in self.cusum:
+                self.cusum[name] = 0.0
             self.n_alarms += 1
-        return DetectorStep(step, lr, alarm, e_t, pvals, resid)
+            self.alarms_by_rule[rule] += 1
+        return DetectorStep(step, lr, alarm, e_t, pvals, resid, rule)
 
     def explain(self, step: int, lookback: int = 200, beta: float = 0.01) -> dict:
         """Which signals were in their extreme tail recently (evidence for an alarm)."""
