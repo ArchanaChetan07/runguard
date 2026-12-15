@@ -204,7 +204,6 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None, att
     from runguard.state import digest
 
     restart = scenario in RESTART_SCENARIOS
-    attempt = attempt + int(os.environ.get("TORCHELASTIC_RESTART_COUNT", 0))
     if port is not None:
         os.environ.update({"MASTER_ADDR": "127.0.0.1", "MASTER_PORT": str(port), "RANK": str(rank),
                            "WORLD_SIZE": str(world), "USE_LIBUV": "0"})
@@ -224,11 +223,13 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None, att
         # torchrun keeps its store across restarts; a restarted attempt found the dead attempt's
         # peer addresses in it (gloo: "connectFullMesh ... Connection refused"; NCCL across two
         # agents: "socketPollConnect ... refused"). Every launch of the group gets its own key
-        # prefix, from a counter in the store: TORCHELASTIC_RESTART_COUNT cannot be used, as only
-        # the agent whose worker failed counts the restart
+        # prefix, from a counter in the store. The same counter numbers the attempt:
+        # TORCHELASTIC_RESTART_COUNT cannot, as only the agent whose worker failed counts the
+        # restart, and ranks that disagree on it run different code (seen with two agents)
         store = dist.TCPStore(os.environ["MASTER_ADDR"], int(os.environ["MASTER_PORT"]), is_master=False,
                               timeout=timedelta(seconds=300))
         generation = (store.add(f"multigpu_faults/launches/{world}", 1) - 1) // world
+        attempt += generation
         dist.init_process_group(a.backend, store=dist.PrefixStore(f"launch{generation}", store), rank=rank,
                                 world_size=world, timeout=timedelta(seconds=pg_timeout))
     else:
@@ -282,7 +283,9 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None, att
                     leave({"kind": rep["kind"], "error": rep.get("error"), "suspects": rep.get("suspects"),
                            "diagnosis": rep.get("diagnosis")})
                 save()
-                time.sleep(3 * cfg.heartbeat_s)
+                # stay alive (and beating) while slower survivors finish their own diagnosis:
+                # gone earlier, a survivor that read the store later counted it as dead too
+                time.sleep(10 * cfg.heartbeat_s)
                 os._exit(0)
         guard.liveness.on_report = on_report
 
@@ -655,8 +658,8 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--spawn", type=int, default=0, help="spawn this many local ranks (else: launched by torchrun)")
     ap.add_argument("--out", default="runs/multigpu_faults")
-    ap.add_argument("--attempt", type=int, default=0, help="this launch restarts the job (torchrun adds its "
-                    "TORCHELASTIC_RESTART_COUNT): no fault, resume from the audit log")
+    ap.add_argument("--attempt", type=int, default=0, help="this launch restarts the job (under torchrun, "
+                    "plus the launches counted in its store): no fault, resume from the audit log")
     ap.add_argument("--max-restarts", type=int, default=1, help="--spawn: restarts per restart scenario")
     ap.add_argument("--restart-world", type=int, default=0, help="--spawn worldsize: ranks after the restart "
                     "(default: half)")

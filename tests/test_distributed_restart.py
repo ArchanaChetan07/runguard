@@ -126,3 +126,100 @@ def test_a_restart_on_another_world_size_is_refused_before_anything_is_loaded(tm
         assert res["after"] is False                             # rejected: nothing else to resume from
     log = tmp_path / "audit.jsonl"
     assert verify(log).ok and replay(read(log)).ok
+
+
+# -- fixes for what the restart scenarios found -------------------------------------------
+
+def test_a_failed_step_that_updated_half_the_state_is_caught_at_the_next_step(tmp_path):
+    """optimizer.step() raises after updating half the tensors and the loop goes on: the
+    next step's between-step check compares with the last completed step, not with nothing."""
+    import torch.optim.adam as adam_mod
+    import torch.optim.adamw as adamw_mod
+    from runguard import Config, RunGuard
+    torch.manual_seed(0)
+    model = torch.nn.Sequential(torch.nn.Linear(8, 16), torch.nn.Tanh(), torch.nn.Linear(16, 1))
+    opt = torch.optim.AdamW(model.parameters(), lr=1e-3, foreach=False)
+    guard = RunGuard(model, opt, Config.small_run(mode="enforce", burn_in=50), audit_path=tmp_path / "a.jsonl")
+    gen = torch.Generator().manual_seed(1)
+    names = [(m, n) for m, n in ((adam_mod, "_single_tensor_adam"), (adamw_mod, "_single_tensor_adamw"))
+             if hasattr(m, n)]
+    decisions = []
+    for step in range(40):
+        x = torch.randn(32, 8, generator=gen)
+        loss = model(x).pow(2).mean()
+        opt.zero_grad()
+        loss.backward()
+        if step == 30:
+            saved = [(m, n, getattr(m, n)) for m, n in names]
+            for m, n, orig in saved:
+                def half(params, grads, a, b, c, steps, *rest, _orig=orig, **kw):
+                    k = len(params) // 2
+                    _orig(params[:k], grads[:k], a[:k], b[:k], c[:k], steps[:k], *rest, **kw)
+                    raise RuntimeError("injected")
+                setattr(m, n, half)
+            try:
+                opt.step()
+            except RuntimeError:
+                pass                                   # a loop that logs the error and trains on
+            finally:
+                for m, n, orig in saved:
+                    setattr(m, n, orig)
+        else:
+            opt.step()
+        d = guard.step(loss, step)
+        decisions.append((d.step, d.action, d.classification))
+        if d.halt:
+            break
+    guard.close(report=False)
+    # caught at the very next step (before the fix: only by a replica check, if any); no
+    # checkpoint was saved, so enforce mode stops instead of restarting
+    assert decisions[-1] == (31, "stop", "optimizer_state_corruption"), decisions[-3:]
+    assert all(v.check.startswith("between_") for v in guard.integrity.violations)
+
+
+def test_rollback_reference_ends_where_the_state_was_last_known_good():
+    from runguard.policy import trusted_until
+    assert trusted_until({"opened_step": 150, "rollback_before": 100,
+                          "classification": "replica_inconsistency"}) == 101
+    assert trusted_until({"opened_step": 151, "rollback_before": 150,
+                          "classification": "optimizer_state_corruption"}) == 151
+    # a divergence's rollback_before only picks a checkpoint: the trajectory is good until onset
+    assert trusted_until({"opened_step": 520, "rollback_before": 400, "classification": "divergence"}) == 520
+
+
+def _hang_worker(rank, world, port, out):
+    from datetime import timedelta
+    from runguard import Config, RunGuard
+    os.environ.update({"MASTER_ADDR": "127.0.0.1", "MASTER_PORT": str(port), "USE_LIBUV": "0"})
+    dist.init_process_group("gloo", rank=rank, world_size=world, timeout=timedelta(seconds=6))
+    torch.manual_seed(0)
+    model = torch.nn.Linear(16, 1)
+    ddp = torch.nn.parallel.DistributedDataParallel(model)
+    opt = torch.optim.AdamW(ddp.parameters(), lr=1e-3)
+    cfg = Config.small_run(mode="enforce", heartbeat_s=0.5, stall_timeout_s=60.0)
+    guard = RunGuard(model, opt, cfg, audit_path=Path(out) / "audit.jsonl")
+    gen = torch.Generator().manual_seed(rank)
+    rep = None
+    try:
+        for step in range(40):
+            if step == 20 and rank == world - 1:
+                import time
+                time.sleep(30)                          # hung outside any collective
+                os._exit(0)
+            loss = ddp(torch.randn(8, 16, generator=gen)).pow(2).mean()
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            guard.step(loss, step)
+    except Exception as e:  # noqa: BLE001 - the PG timeout
+        rep = guard.record_failure(e)
+    (Path(out) / f"rep{rank}.json").write_text(json.dumps(
+        {"suspects": rep and rep["suspects"], "diagnosis": rep and rep["diagnosis"]}))
+    os._exit(0)
+
+
+def test_after_a_process_group_timeout_the_failure_report_names_the_hung_rank(tmp_path):
+    mp.spawn(_hang_worker, args=(3, _free_port(), str(tmp_path)), nprocs=3, join=True)
+    for r in (0, 1):
+        rep = json.loads((tmp_path / f"rep{r}.json").read_text())
+        assert rep["suspects"] == [2], rep

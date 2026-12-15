@@ -102,6 +102,21 @@ class Decision:
         return asdict(self)
 
 
+def trusted_until(incident: dict) -> float:
+    """The first step whose loss the rollback check may not use as a reference: the
+    incident's onset, or earlier when a state fault was found late. A replica check every
+    N steps, or an integrity violation, only shows that the state was good up to
+    `rollback_before`; losses after it may already come from the faulty state. (For a
+    divergence, `rollback_before` only picks a checkpoint before the excursion.)"""
+    onset = incident.get("opened_step")
+    onset = math.inf if onset is None else int(onset)
+    before = incident.get("rollback_before")
+    if before is None or incident.get("classification") not in ("replica_inconsistency",
+                                                                "optimizer_state_corruption"):
+        return onset
+    return min(onset, int(before) + 1)
+
+
 @dataclass
 class Incident:
     id: int
@@ -305,7 +320,7 @@ class Monitor:
         if rec is None:
             return
         key = (rec["step"], rec["path"])
-        onset = inc.opened_step if inc is not None and inc.status == "resolved" else math.inf
+        onset = trusted_until(inc.to_dict()) if inc is not None and inc.status == "resolved" else math.inf
         ref = [(s, l) for s, l in self.followups.get(key, []) if s < onset and l is not None]
         base = {"checkpoint_step": rec["step"], "path": rec["path"], "resumed_at": step,
                 "incident": inc.id if inc is not None else None}

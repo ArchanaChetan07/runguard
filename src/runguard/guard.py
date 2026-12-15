@@ -53,7 +53,7 @@ from .audit import AuditLog, canonical, read
 from .config import Config
 from .integrity import AdamIntegrity, compare_fingerprints
 from .liveness import Liveness, default_store
-from .policy import Decision, Monitor, StepInput
+from .policy import Decision, Monitor, StepInput, trusted_until
 from .state import COMPONENTS, REQUIRED, capture_rng, cuda_rng_mismatch, digest, restore_rng, to_cpu
 from .telemetry import OptimStats
 
@@ -1170,8 +1170,9 @@ class RunGuard:
             elif active and r["kind"] == "telemetry":
                 out += [(s["step"], s["loss"]) for s in r["data"]["steps"] if s["step"] > step]
             elif active and r["kind"] == "incident" and r["data"].get("action") in ("rollback", "restart", "stop"):
-                # the trajectory went wrong from here: only the losses before it are a reference
-                onset = min(onset, int(r["data"]["opened_step"]))
+                # the trajectory went wrong from here (or from the last step known good, when the
+                # fault was found late): only the losses before it are a reference
+                onset = min(onset, trusted_until(r["data"]))
         out = [(s, l) for s, l in out if l is not None and math.isfinite(l) and s < onset]
         return out[: self.cfg.policy.repro_steps + self.cfg.policy.repro_extend] or None
 
