@@ -62,6 +62,9 @@ COMM_MARKERS = ("torch/distributed", "torch/autograd", "torch/nn/parallel", "dee
                 "deepspeed/runtime/zero", "torch/_tensor.py")
 
 
+WAIT_BEATS = 2      # heartbeats in a row in communication that count as having waited in it
+
+
 def where(thread_id: int | None, depth: int = 3) -> tuple[list[str], bool]:
     """The innermost Python frames of a thread, and whether it is inside a
     communication / backward call (where a blocked collective shows up)."""
@@ -109,11 +112,17 @@ class Liveness:
         self.prefix = f"runguard/{run_key}"
         self.sidecar = Path(sidecar)
         self.heartbeat_s, self.stall_timeout_s = heartbeat_s, stall_timeout_s
-        self.on_report = on_report
+        self.on_report = on_report     # runs in the heartbeat thread: it must not block (a rank that
+        #                                stops beating looks dead to its peers)
         self.beat = 0
         self.last_step: int | None = None
         self.last_progress = time.monotonic()
         self.stalled_since_step: int | None = None
+        # blocked in communication for WAIT_BEATS heartbeats in a row since the last completed
+        # step: kept after the collective times out, raises or is aborted, so a diagnosis made
+        # then still tells the ranks that waited from the one they waited for
+        self._wait_run = 0
+        self.waited = False
         self.train_thread = threading.get_ident()
         self.reports: list[dict] = []
         self.host = socket.gethostname()
@@ -134,6 +143,7 @@ class Liveness:
         with self._lock:
             self.last_step, self.last_progress = int(step), time.monotonic()
             self.train_thread = threading.get_ident()
+            self._wait_run, self.waited = 0, False
             cleared = self.stalled_since_step
             self.stalled_since_step = None
         if cleared is not None:
@@ -165,10 +175,16 @@ class Liveness:
             self.beat += 1
             frames, in_comm = where(self.train_thread)
             gpu = self.gpu_pending()
+            with self._lock:
+                self._wait_run = self._wait_run + 1 if (in_comm or gpu) else 0
+                if self._wait_run >= WAIT_BEATS:
+                    self.waited = True
+                waited = self.waited
             try:
                 self.store.set(self._key(self.rank), json.dumps({
                     "beat": self.beat, "step": self.last_step, "host": self.host, "pid": os.getpid(),
-                    "where": frames, "in_comm": in_comm or bool(gpu), "in_call": in_comm, "gpu_pending": gpu}))
+                    "where": frames, "in_comm": in_comm or bool(gpu), "in_call": in_comm, "gpu_pending": gpu,
+                    "waited": waited}))
             except Exception:  # noqa: BLE001 - the store may be gone with its host
                 pass
 
@@ -208,7 +224,7 @@ class Liveness:
         me = self.last_step
         my_frames, my_call = where(self.train_thread)
         my_gpu = self.gpu_pending()
-        my_comm = my_call or bool(my_gpu)
+        my_comm = my_call or bool(my_gpu) or self.waited
         peers, unresponsive, behind, elsewhere = {}, [], [], []
         store_down = all(isinstance(v, dict) and "error" in v for v in second.values())
         for r in range(self.world):
@@ -227,7 +243,7 @@ class Liveness:
             alive = a is not None and "beat" in a and b["beat"] > a["beat"]
             st = b.get("step")
             info = {"step": st, "host": b.get("host"), "where": b.get("where"), "in_comm": b.get("in_comm"),
-                    "gpu_pending": b.get("gpu_pending")}
+                    "gpu_pending": b.get("gpu_pending"), "waited": b.get("waited")}
             if not alive:
                 peers[r] = {"status": "unresponsive (heartbeat stopped)", **info}
                 unresponsive.append(r)
@@ -236,6 +252,10 @@ class Liveness:
                 behind.append(r)
             elif me is not None and st is not None and st > me:
                 peers[r] = {"status": f"alive, ahead at step {st}", **info}
+            elif not b.get("in_comm") and b.get("waited"):
+                # it waited in the collective, which then timed out, raised or was aborted
+                peers[r] = {"status": "alive, at the same step; was blocked in a communication call that has "
+                                      "since timed out or been aborted", **info, "in_comm": True}
             elif not b.get("in_comm"):
                 peers[r] = {"status": "alive, at the same step but not in a communication call", **info}
                 elsewhere.append(r)

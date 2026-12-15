@@ -1,0 +1,11 @@
+Audit logs left out: each holds liveness reports, which record the machine's host name, and the
+log is hash-chained, so the name cannot be removed without breaking `runguard verify`. Each was
+verified and replayed by the scenario's own judge before it was removed (see the summary).
+Per-rank results and failure reports are included with the host shown as <host>.
+
+dead/runguard.jsonl
+hangrestart/runguard.jsonl
+hangrestart/runguard.report.md
+hung/runguard.jsonl
+timeout/runguard.jsonl
+timeout/runguard.report.md

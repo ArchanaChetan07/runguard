@@ -31,6 +31,8 @@ or compare replicas across groups.
 
 from __future__ import annotations
 
+import warnings
+
 import torch
 
 from .callbacks import HealState
@@ -38,7 +40,7 @@ from .config import TorchFTConfig
 from .coordinator import RecoveryCoordinator
 from .events import HALTED, Event, RecoveryState
 from .exceptions import RunGuardVeto, TorchFTHalt, TorchFTIntegrationError
-from .state_validator import build_manifest, initial_manifest, precommit_problems
+from .state_validator import build_manifest, initial_manifest, precommit_problems, quorum_check
 
 S = RecoveryState
 JOB_WIDE = ("rollback", "stop")
@@ -81,6 +83,12 @@ class TorchFTGuard:
             raise TorchFTIntegrationError(
                 "verify_heals needs Config.integrity_every = 1: a heal is checked against the state recorded "
                 "after the last committed step")
+        self.quorum = quorum_check(config, manager)
+        if config.require_safe_quorum and not self.quorum["ok"]:
+            raise TorchFTIntegrationError("unsafe or unchecked TorchFT quorum: "
+                                          + "; ".join(self.quorum["problems"] + self.quorum["notes"]))
+        for msg in self.quorum["problems"] + self.quorum["notes"]:
+            warnings.warn(f"RunGuard/TorchFT: {msg}", stacklevel=2)
         self.guard, self.manager, self.optimizer, self.cfg = guard, manager, optimizer, config
         self.model = model if model is not None else guard.model
         if self.model is None:
@@ -105,6 +113,7 @@ class TorchFTGuard:
         guard._write("torchft_header", None, {"group_id": config.group_id, "config": config.to_dict(),
                                               "torchft": _torchft_info(), "mode": guard.cfg.mode,
                                               "initial_state": self.coord.state.value,
+                                              "quorum_check": self.quorum,
                                               "pending_restart": pending})
 
     # -- helpers ------------------------------------------------------------------------------
@@ -209,8 +218,24 @@ class TorchFTGuard:
                 # commit on its own state. Local only: the other groups go on. Under async quorum the
                 # heal is applied inside should_commit(), after this, so it costs one more heal.
                 self.coord.waiting += 1
+                n = self.cfg.replica_groups
+                try:
+                    part = int(self.manager.num_participants())
+                except Exception:  # noqa: BLE001
+                    part = None
+                # a group being healed does not count as a participant during the heal step itself, so
+                # only a wait that goes on (no heal in 3 steps) inside a minority quorum is a split
+                if n and part is not None and part <= n // 2 and self.coord.waiting >= 3 and \
+                        not self.coord.minority_seen:
+                    self.coord.minority_seen = True
+                    self.coord.record(Event("minority_quorum", a, ts, key="waiting", data={
+                        "participants": part, "replica_groups": n,
+                        "why": "waiting to be healed inside a quorum of a minority of the groups: a split; "
+                               "no peer can heal it there (see the quorum check in the header)"}))
                 if self.coord.waiting > self.cfg.heal_wait_steps:
-                    self._halt(f"waited {self.coord.waiting - 1} steps for a peer to heal this group; none did")
+                    self._halt(f"waited {self.coord.waiting - 1} steps for a peer to heal this group; none did"
+                               + (" (it was in a minority quorum: a split)" if n and part is not None and part <= n // 2
+                                  else ""))
                 self.manager.report_error(RunGuardVeto("waiting to be healed by a peer"))
                 self.coord.record(Event("veto", a, ts, data={"reason": "waiting to be healed by a peer",
                                                              "local": True, "any": False, "halt": False,

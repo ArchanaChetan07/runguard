@@ -290,6 +290,8 @@ def build_report(audit_path, figure: Path | None = None) -> str:
         L += ["", "Nothing is killed or restarted automatically: the recommendation is for the operator or the "
               "job scheduler.", ""]
 
+    L += _torchft_section(records)
+
     L += ["## Decision timeline", "", "| step | decision | incident | classification |", "|---|---|---|---|"]
     rows = [r for r in records if r["kind"] in ("decision", "resume", "restore")]
     for r in rows[:300]:
@@ -337,6 +339,50 @@ def build_report(audit_path, figure: Path | None = None) -> str:
           "- These rules are policy, stated here so the recommendation can be checked; they are not a learned "
           "classifier.", ""]
     return "\n".join(L)
+
+
+def _torchft_section(records: list) -> list[str]:
+    """RunGuard with TorchFT: the quorum check, the recovery states, every heal with what it did
+    not restore, and the vetoes, failed commits and halts."""
+    hdrs = [r["data"] for r in records if r["kind"] == "torchft_header"]
+    if not hdrs:
+        return []
+    h = hdrs[-1]
+    ev = [r for r in records if r["kind"] == "torchft_event"]
+    count = Counter(r["data"]["kind"] for r in ev)
+    L = ["## TorchFT", "",
+         f"Replica group `{h.get('group_id')}` ({len(hdrs)} process start(s)), TorchFT "
+         f"{(h.get('torchft') or {}).get('distribution')} {(h.get('torchft') or {}).get('version')}. "
+         "RunGuard checks and recommends around TorchFT's commits and heals; it does not make TorchFT a durable "
+         "rollback system: heals copy a peer's current state, and a rollback is job-wide, from a durable "
+         "checkpoint, by an operator.", ""]
+    q = h.get("quorum_check") or {}
+    if q:
+        verdict = {True: "safe", False: "**UNSAFE**", None: "not checked"}[q.get("ok")]
+        L.append(f"- Quorum: {verdict} (groups {q.get('replica_groups')}, lighthouse min_replicas "
+                 f"{q.get('lighthouse_min_replicas')}, Manager min_replica_size {q.get('manager_min_replica_size')})"
+                 + "".join(f"; {x}" for x in q.get("problems", []) + q.get("notes", [])))
+    states = [r["data"] for r in records if r["kind"] == "torchft_state"]
+    if states:
+        L.append("- Recovery states: " + " -> ".join([states[0]["from"]] + [x["to"] for x in states][:40]))
+    L.append(f"- Vetoes {count.get('veto', 0)}, failed commits {count.get('commit_failed', 0)}, minority quorums "
+             f"{count.get('minority_quorum', 0)}, TorchFT errors {count.get('torchft_error', 0)}, "
+             f"halts {count.get('halt', 0)}, exits to be healed {count.get('exit', 0)}")
+    heals = [r for r in records if r["kind"] == "heal"]
+    if heals:
+        L += ["", "| step | from group (its step) | verified | resolves | problems |", "|---|---|---|---|---|"]
+        for r in heals:
+            d = r["data"]
+            src = d.get("source") or {}
+            L.append(f"| {r['step']} | {src.get('group_id', '-')} ({src.get('torchft_step', '-')}) | "
+                     f"{'yes' if d.get('verified') else '**no**'} | {d.get('resolves') or '-'} | "
+                     f"{'; '.join(d.get('problems') or []) or '-'} |")
+        traj = next((r["data"].get("trajectory") for r in heals if r["data"].get("trajectory")), None)
+        if traj:
+            L += ["", "After a verified heal the run is not the run that would have happened without the failure:"]
+            L += [f"- {t}" for t in traj]
+    L.append("")
+    return L
 
 
 def _integrity_method(cfg: dict, integ: dict | None) -> str:

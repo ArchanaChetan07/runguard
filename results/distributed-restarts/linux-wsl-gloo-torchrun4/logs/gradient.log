@@ -1,0 +1,5 @@
+[Gloo] Rank [Gloo] Rank [Gloo] Rank 02 is connected to  is connected to 133 is connected to  peer ranks.  peer ranks. 3Expected number of connected peer ranks is : Expected number of connected peer ranks is :  peer ranks. 33Expected number of connected peer ranks is : 
+
+3
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+gradient PASS: last decision per rank {3: [150, 'restart', 1, 'replica_inconsistency', [3]], 0: [150, 'restart', 1, 'replica_inconsistency', [3]], 2: [150, 'restart', 1, 'replica_inconsistency', [3]], 1: [150, 'restart', 1, 'replica_inconsistency', [3]]}

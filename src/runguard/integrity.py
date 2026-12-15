@@ -234,6 +234,7 @@ class AdamIntegrity:
         self.v_total = math.nan         # sum v after it
         self._post: dict[int, dict] = {}
         self._pending: list = []        # [n, check, record, pre _Snap | None, post _Snap | None] per step() call
+        self._raised: set[int] = set()  # steps whose optimizer.step() raised (post hooks never ran)
         self._mode = (False, False)
         self._depth = 0                 # nested step() calls (a subclass calling super().step()) count once
         self.step_mode = "call"         # each step() call is a training step, until step_boundary() is used
@@ -299,13 +300,17 @@ class AdamIntegrity:
         """Forget the recorded state (after loading a checkpoint or resetting the optimizer)."""
         self.flush()
         self._post.clear()
+        self._raised.clear()
         self._depth = 0
         self._prechecked = None
 
     def outside_step(self) -> None:
         """Call between optimizer steps: clears the nesting depth left by a step()
-        that raised (its post hooks never ran)."""
+        that raised (its post hooks never ran). Such a step may have updated part of the
+        state; the next between-step check compares against the state recorded after the
+        last step that completed, so a partial update shows as a change between steps."""
         self._depth = 0
+        self._raised.update(c[0] for c in self._pending if c[4] is None)
         self._pending = [c for c in self._pending if c[4] is not None]
 
     def step_boundary(self) -> None:
@@ -529,7 +534,10 @@ class AdamIntegrity:
             pre = pre_s.fetch() if pre_s else {}
             post = post_s.fetch() if post_s else {}
             if check and self._prechecked != n - 1:    # precheck() already compared this state
-                self._between(n, pre, st)
+                ref = n - 1
+                while ref in self._raised:              # skip steps whose optimizer.step() raised
+                    ref -= 1
+                self._between(n, pre, st, ref_step=ref)
             if post:
                 fin = all(math.isfinite(v) for e in post.values() for k, v in e.items() if isinstance(k, tuple))
                 st["finite"] = fin if st["finite"] is None else (st["finite"] and fin)
@@ -549,6 +557,8 @@ class AdamIntegrity:
                     self._post[pid] = {"t": n, "p": e["p"], **{k: v for k, v in e.items() if isinstance(k, tuple)}}
         for n in [k for k in self._step_state if k < self.n - 2]:
             del self._step_state[n]
+        last = {e["t"] for e in self._post.values()}
+        self._raised = {r for r in self._raised if not last or r > min(last)}
 
     def _violate(self, v: Violation, st: dict) -> None:
         self.violations.append(v)

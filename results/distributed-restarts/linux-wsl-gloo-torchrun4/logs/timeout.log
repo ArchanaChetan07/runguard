@@ -1,0 +1,45 @@
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3[Gloo] Rank 
+2 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+W1214 16:51:45.231000 1012 torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 1019 closing signal SIGTERM
+E1214 16:51:45.247000 1012 torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: 75) local_rank: 0 (pid: 1016) of binary: ~/ds-venv/bin/python
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 1 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 2 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+timeout FAIL: attempts 2; audit log verifies=True replays=True; rank 3 hung at step 120; PG timeout 20.0 s, stall timeout 80.0 s; TORCH_NCCL_ASYNC_ERROR_HANDLING=1; survivors that recorded the failure and exited 75: [0, 1, 2] of [0, 1, 2], after [22.7, 22.7, 22.7] s, naming rank 3: False; errors ['RuntimeError: [/pytorch/third_party/gloo/gloo/transport/tcp/unbound_buffer.cc:129] Timed o', 'RuntimeError: [/pytorch/third_party/gloo/gloo/transport/tcp/unbound_buffer.cc:78] Timed ou']; plan target {2: 100, 3: 100, 0: 100, 1: 100}; restore incomplete [[], [], [], []]; RunGuard rollback check {2: 'close', 3: 'close', 0: 'close', 1: 'close'}; losses after the restart vs the first attempt (verdict, compared, worst) [('exact', 19, 0.0), ('exact', 19, 0.0), ('exact', 19, 0.0), ('close', 19, 8.6e-08)]; last decision {2: [299, 'continue'], 3: [299, 'continue'], 0: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True
+E1214 16:52:10.976000 1012 torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: 1) local_rank: 0 (pid: 1037) of binary: ~/ds-venv/bin/python
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/run.py", line 995, in <module>
+    main()
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 362, in wrapper
+    return f(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/run.py", line 991, in main
+    run(args)
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/run.py", line 982, in run
+    elastic_launch(
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 170, in __call__
+    return launch_agent(self._config, self._entrypoint, list(args))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/ds-venv/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 317, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+examples/multigpu_faults.py FAILED
+------------------------------------------------------------
+Failures:
+  <NO_OTHER_FAILURES>
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-12-14_16:52:10
+  host      : <host>.localdomain
+  rank      : 0 (local_rank: 0)
+  exitcode  : 1 (pid: 1037)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================

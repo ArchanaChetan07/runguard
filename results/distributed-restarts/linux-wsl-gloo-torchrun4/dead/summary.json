@@ -1,0 +1,42 @@
+{
+ "scenario": "dead",
+ "ok": false,
+ "detail": "rank 0: rank(s) [3] stopped responding (process died or its host / network is partitioned); rank 1: rank(s) [0, 2, 3] stopped responding (process died or its host / network is partitioned); rank 2: rank(s) [3] stopped responding (process died or its host / network is partitioned)",
+ "backend": "gloo",
+ "device": "cpu",
+ "world": 4,
+ "judged": "after the run, from the rank files (survivors exit from the liveness report under torchrun)",
+ "provenance": {
+  "source": {
+   "commit": "58f8ffee6ad5825e430ece527857f071c8d06f63",
+   "trees": {
+    "src": "98614a22e39a6aee9dda8f87d78d8d53f0d4b5d9",
+    "examples": "be01153d7f0561f40e41338468228b0bd63928f3",
+    "scripts": "11d75b58c8e0fc6c19033e07a231982f531572af",
+    "tests": "313d629604e16d609c1bc2a5c7404d336e3c2a52",
+    "pyproject.toml": "bffef3223b4d74bbd1d859531c704406c224622b"
+   },
+   "dirty": false,
+   "content_sha256": "13c2c1dd53715d2d1f7962d1f140fffe6a0f219caad8b85b0c5ef6e1fdbe5e4a",
+   "describe": "v0.1.1-14-g58f8ffe"
+  },
+  "environment": {
+   "python": "3.12.3",
+   "os": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+   "machine": "x86_64",
+   "processor": "x86_64",
+   "cpu_count": 24,
+   "torch": "2.10.0+cpu",
+   "numpy": "2.5.5",
+   "torch_cuda": null,
+   "cudnn": null,
+   "torch_threads": 12,
+   "deterministic_algorithms": false
+  },
+  "started_utc": "2026-12-15T01:02:33Z",
+  "finished_utc": "2026-12-15T01:02:33Z",
+  "command": [
+   "-"
+  ]
+ }
+}

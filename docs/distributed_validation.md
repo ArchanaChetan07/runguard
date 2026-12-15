@@ -14,9 +14,13 @@ distributed recovery test.
 ## RunGuard alone
 
 See the README ("Status") and `results/`: real multi-GPU on one node (2 GPUs, NCCL, v0.1.0),
-real multi-process over gloo with 2 and 4 ranks. Not tested: multi-node.
+real multi-process over gloo with 2 and 4 ranks. Supervisor restarts (real multi-process, gloo,
+CPU, 2 and 4 ranks, `--spawn` and `torchrun --max-restarts`): a kill mid-save, a kill or failure
+mid-step, a hang, a process-group timeout and another world size, with two open failures
+(`results/distributed-restarts/README.md`); NCCL on 4 × A100 SXM4 with NVLink, the same scenarios,
+before the two fixes they led to. Not tested: multi-node; the fixed code on GPUs.
 
-## RunGuard + TorchFT (branch `torchft-ghcr`)
+## RunGuard + TorchFT
 
 ### Mocked TorchFT: `tests/test_torchft_mock.py`, 15 tests
 

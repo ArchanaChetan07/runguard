@@ -1,0 +1,7 @@
+Linux 6.18.33.2-microsoft-standard-WSL2 x86_64
+PRETTY_NAME="Ubuntu 24.04.2 LTS"
+24
+               total        used        free      shared  buff/cache   available
+Mem:              15           1          11           0           2          14
+python 3.12.3 torch 2.10.0+cpu numpy 2.5.5
+OMP_NUM_THREADS=1 GLOO_SOCKET_IFNAME=lo

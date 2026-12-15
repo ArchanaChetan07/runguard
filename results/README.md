@@ -10,6 +10,7 @@ file, whether the checkout was modified), its environment and its command line.
 | `v0.1.0/` | tag `v0.1.0`: the code of commit `dc1de2b` | the full reproduction on two machines |
 | `v0.1.1/` | tag `v0.1.1`: `v0.1.0` + the float32-coefficient fix (`62b3f5c`, merged) + version 0.1.1 | the integrity matrix and test suite re-run with the fix, on both machines |
 | `detector-v2/` | `tuning.json`: fresh clone of `f498f5e`; `windows-t1000/corruption/`: fresh clone of `a9763da`; `evaluation.json`: fresh clone of `804653e` | the residual rules: tuning on the calibration seeds, 60 gradient / optimizer-state corruption runs, the comparison with and without the rules; `docs/detector_v2.md` |
+| `distributed-restarts/` | commits `58f8ffe` / `97fdb26` (before the fixes), `d3b8150` and `0e16544` (after) | failures that end in a supervisor restart (kill mid-save, kill or failure mid-step, hang, PG timeout, another world size): gloo on CPU (2 and 4 ranks, `--spawn` and `torchrun`), NCCL on 4 × A100 with NVLink; two bugs found and fixed ([README](distributed-restarts/README.md)) |
 | `detector-eval/` | commit `56115b0` (`v0.1.1` + the review fixes `7257703` + the evaluation scripts) | the detector under drift and against simple baselines: 42 drift runs, 36 fault-injection runs, `evaluation.json`; `docs/detector_evaluation.md` |
 
 Check a folder against the source it claims:

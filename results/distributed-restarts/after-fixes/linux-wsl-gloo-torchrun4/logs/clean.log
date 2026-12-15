@@ -1,0 +1,5 @@
+[Gloo] Rank [Gloo] Rank 1 is connected to 03 is connected to  peer ranks. 3Expected number of connected peer ranks is :  peer ranks. 3Expected number of connected peer ranks is : 
+3
+[Gloo] Rank 2 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+clean PASS: ranks agree=True, rollback check ['exact', 'exact', 'exact', 'exact'], restore {'model': 'match', 'optimizer': 'match', 'scheduler': 'not saved', 'scaler': 'not saved', 'data': 'match (returned to the caller to reposition the data)', 'rng': 'match'}

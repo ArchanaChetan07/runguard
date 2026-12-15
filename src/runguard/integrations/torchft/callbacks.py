@@ -15,6 +15,16 @@ from .exceptions import HealVerificationError
 from .state_validator import loaded_problems, manifest_problems, payload_digest
 
 S = RecoveryState
+# what a heal does not make equal: stated in every heal record and in the report
+TRAJECTORY = [
+    "the parameters, optimizer and scheduler state are the peer's at its step; this replica's own updates "
+    "since its last committed step are discarded",
+    "RNG state is per replica and was not transferred: this replica's random numbers (dropout, sampling) "
+    "from here differ from what an uninterrupted run would have drawn",
+    "data-loader position is per replica and was not transferred: this replica's batches from here are not "
+    "the ones an uninterrupted run would have seen (TorchFT's DistributedSampler is lossy on rejoin)",
+    "no rollback check follows: there is no reference run to compare the losses with",
+]
 NOT_TRANSFERRED = {"rng": "not transferred: per replica by design", "data": "not transferred: per replica by design",
                    "scaler": "not transferred (AMP is out of scope with TorchFT)"}
 
@@ -85,7 +95,8 @@ class HealState:
         comps |= NOT_TRANSFERRED
         verified = not probs
         src = None if man is None else {k: man.get(k) for k in ("group_id", "torchft_step", "attempt", "runguard")}
-        guard.on_heal(a.attempt, verified=verified, source=src, problems=probs, components=comps)
+        guard.on_heal(a.attempt, verified=verified, source=src, problems=probs, components=comps,
+                      trajectory=TRAJECTORY if verified else [])
         coord.record(Event("heal" if verified else "heal_rejected", a.attempt, step, key=str(key[1]),
                            data={"source": src, "problems": probs, "components": comps, "payload_sha256": received}))
         if verified:

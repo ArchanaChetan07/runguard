@@ -53,7 +53,7 @@ from .audit import AuditLog, canonical, read
 from .config import Config
 from .integrity import AdamIntegrity, compare_fingerprints
 from .liveness import Liveness, default_store
-from .policy import Decision, Monitor, StepInput
+from .policy import Decision, Monitor, StepInput, trusted_until
 from .state import COMPONENTS, REQUIRED, capture_rng, cuda_rng_mismatch, digest, restore_rng, to_cpu
 from .telemetry import OptimStats
 
@@ -1170,8 +1170,9 @@ class RunGuard:
             elif active and r["kind"] == "telemetry":
                 out += [(s["step"], s["loss"]) for s in r["data"]["steps"] if s["step"] > step]
             elif active and r["kind"] == "incident" and r["data"].get("action") in ("rollback", "restart", "stop"):
-                # the trajectory went wrong from here: only the losses before it are a reference
-                onset = min(onset, int(r["data"]["opened_step"]))
+                # the trajectory went wrong from here (or from the last step known good, when the
+                # fault was found late): only the losses before it are a reference
+                onset = min(onset, trusted_until(r["data"]))
         out = [(s, l) for s, l in out if l is not None and math.isfinite(l) and s < onset]
         return out[: self.cfg.policy.repro_steps + self.cfg.policy.repro_extend] or None
 
@@ -1215,7 +1216,7 @@ class RunGuard:
         return data
 
     def on_heal(self, step: int, *, verified: bool, source: dict | None = None, problems: list | None = None,
-                components: dict | None = None) -> dict:
+                components: dict | None = None, trajectory: list | None = None) -> dict:
         """This replica's state was replaced by a peer's (a TorchFT heal), not loaded
         from a checkpoint of its own. The integrity reference is dropped (the parameters
         changed outside an optimizer step). If the heal was `verified`, a pending
@@ -1235,7 +1236,7 @@ class RunGuard:
         self._prev_key = None
         self._flush()
         data = {"verified": bool(verified), "source": source, "problems": list(problems or []), "resolves": resolves,
-                "components": components}
+                "components": components, "trajectory": list(trajectory or [])}
         self._write("heal", int(step), data)
         if resolved is not None:
             self._write("incident", int(step), resolved.to_dict())

@@ -1,0 +1,5 @@
+[Gloo] Rank 0 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+[Gloo] Rank [Gloo] Rank 21 is connected to  is connected to 33 peer ranks.  peer ranks. Expected number of connected peer ranks is : Expected number of connected peer ranks is : 33
+
+[Gloo] Rank 3 is connected to 3 peer ranks. Expected number of connected peer ranks is : 3
+recover PASS: restart per rank {3: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 0: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 2: [151, 'restart', 1, 'optimizer_state_corruption', [3]], 1: [151, 'restart', 1, 'optimizer_state_corruption', [3]]}; plan ok [True, True, True, True]; incomplete [[], [], [], []]; rollback check {3: 'exact', 0: 'exact', 2: 'exact', 1: 'exact'}; last decision {3: [299, 'continue'], 0: [299, 'continue'], 2: [299, 'continue'], 1: [299, 'continue']}; final weights identical across ranks: True

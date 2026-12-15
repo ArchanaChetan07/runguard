@@ -13,6 +13,39 @@
   to 0.05 per 1000 steps, and under drift from 10 to 60 alarms; no would-be halt from any of them.
   New corruption study: gradient faults and optimizer-state faults evaluated separately.
 
+### Distributed restarts
+
+`examples/multigpu_faults.py` gains six scenarios that end in a supervisor restart: a kill
+mid-`torch.save`, a kill inside `optimizer.step()`, a failed step swallowed on one rank, a hang
+with the process-group timeout first or RunGuard first, and a restart on another world size. They
+pass over gloo (2 and 4 ranks, `--spawn` and `torchrun --max-restarts`) and, before the fixes
+below, on 4 × A100 with NVLink over NCCL ([`results/distributed-restarts/`](results/distributed-restarts/README.md)).
+They found:
+
+- **Fixed:** a step whose `optimizer.step()` raised after updating part of the state passed the
+  integrity checks (only a replica check caught it, up to 50 steps later). The next between-step
+  check now compares with the last completed step.
+- **Fixed:** after a process-group timeout (or an NCCL communicator abort) the failure / stall
+  report named no suspect. Liveness now remembers that a rank waited in communication since its
+  last step, and names the hung rank.
+- **Fixed:** after a fault found late, the rollback check's reference included the faulty steps,
+  and an exact restore was reported as a mismatch; it now ends at the last known-good step.
+- `Liveness.on_report` runs in the heartbeat thread and must not block (documented).
+
+### TorchFT: production-readiness follow-ups (external review)
+
+- **Quorum check:** `TorchFTConfig(replica_groups=, lighthouse_min_replicas=)`. At start-up RunGuard
+  warns, and records in the header, when a minority of the groups could form a quorum of its own (a
+  restarted group then splits off instead of being healed). `require_safe_quorum=True` refuses to start
+  on an unsafe or unchecked quorum. A group waiting to be healed inside a minority quorum records
+  `minority_quorum`.
+- **Heals state what they did not restore:** every verified heal record carries a `trajectory` list (own
+  updates discarded, RNG and data-loader position not transferred, no rollback check), and the report has
+  a TorchFT section: quorum check, recovery states, vetoes, failed commits, halts, and each heal.
+- **Docs:** `docs/torchft_integration.md`: peer healing vs job-wide rollback from a durable checkpoint
+  (and how to do the latter), quorum configuration, what is and is not checked, security. README: a
+  TorchFT section and a limitation. TorchFT integration is not autonomous fault recovery.
+
 ### TorchFT integration and container image
 
 Validated with real TorchFT (`torchft-nightly 2026.12.11`) on CPU over gloo, two replica groups as

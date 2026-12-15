@@ -68,7 +68,9 @@ def group(gid: int, lighthouse: str, out: str, scenario: str, steps: int, incarn
                   timeout=timedelta(seconds=10), quorum_timeout=timedelta(seconds=90),
                   connect_timeout=timedelta(seconds=10))
     model = DistributedDataParallel(mgr, net)
-    ft = TorchFTGuard(guard, mgr, opt, TorchFTConfig(group_id=f"g{gid}", exit_on_restart=scenario == "heal"),
+    ft = TorchFTGuard(guard, mgr, opt, TorchFTConfig(group_id=f"g{gid}", exit_on_restart=scenario == "heal",
+                                                     replica_groups=2,
+                                                     lighthouse_min_replicas=int(os.environ["RG_MIN_REPLICAS"])),
                       model=net)
     gen = torch.Generator().manual_seed(1000 + gid)
     w = torch.randn(16, 1, generator=torch.Generator().manual_seed(7))
@@ -128,6 +130,8 @@ def main():
     ap.add_argument("--scenario", default="normal", choices=["normal", "veto", "heal", "stop", "divergence"])
     ap.add_argument("--out", default="runs/torchft")
     ap.add_argument("--steps", type=int, default=40)
+    ap.add_argument("--min-replicas", type=int, default=None,
+                    help="the lighthouse's min_replicas (default: 2 for heal, 1 otherwise)")
     a = ap.parse_args()
     from torchft._torchft import LighthouseServer
 
@@ -138,7 +142,9 @@ def main():
     # heal: min_replicas=2, so that the healthy group waits for the restarted one. With 1, the
     # restarted group can form a quorum of its own at step 0 (a split, so no heal) while the other
     # trains on; RunGuard's RECOVERY_REQUESTED state then refuses every commit (fail closed)
-    lh = LighthouseServer(bind="[::]:0", min_replicas=2 if a.scenario == "heal" else 1, join_timeout_ms=2000,
+    minr = a.min_replicas or (2 if a.scenario == "heal" else 1)
+    os.environ["RG_MIN_REPLICAS"] = str(minr)
+    lh = LighthouseServer(bind="[::]:0", min_replicas=minr, join_timeout_ms=2000,
                           heartbeat_timeout_ms=2000)
     addr = lh.address()
     ctx = mp.get_context("spawn")

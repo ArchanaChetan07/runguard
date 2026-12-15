@@ -80,7 +80,8 @@ def test_replica_divergence_names_the_rank(tmp_path):
     a0, a1 = _run(tmp_path, "replica")
     assert a0 == a1
     last = a0[-1]
-    assert last[0] == 250 and last[1] == "restart"  # 250 is a replica-check step (every 50) and last[3] == "replica_inconsistency" and last[4] == [1]
+    # 250 is a replica-check step (every 50)
+    assert last[0] == 250 and last[1] == "restart" and last[3] == "replica_inconsistency" and last[4] == [1]
     assert replay(read(tmp_path / "audit.jsonl")).ok
 
 
