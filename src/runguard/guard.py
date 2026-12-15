@@ -1216,7 +1216,7 @@ class RunGuard:
         return data
 
     def on_heal(self, step: int, *, verified: bool, source: dict | None = None, problems: list | None = None,
-                components: dict | None = None) -> dict:
+                components: dict | None = None, trajectory: list | None = None) -> dict:
         """This replica's state was replaced by a peer's (a TorchFT heal), not loaded
         from a checkpoint of its own. The integrity reference is dropped (the parameters
         changed outside an optimizer step). If the heal was `verified`, a pending
@@ -1236,7 +1236,7 @@ class RunGuard:
         self._prev_key = None
         self._flush()
         data = {"verified": bool(verified), "source": source, "problems": list(problems or []), "resolves": resolves,
-                "components": components}
+                "components": components, "trajectory": list(trajectory or [])}
         self._write("heal", int(step), data)
         if resolved is not None:
             self._write("incident", int(step), resolved.to_dict())

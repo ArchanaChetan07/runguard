@@ -1,0 +1,158 @@
+78 runs to do
+11:03:50 start drift gpt_preln_clean_s0 on cuda
+11:03:50 start drift gpt_preln_step_decay_s0 on cuda
+11:03:50 start drift gpt_adam999_clean_s0 on cpu
+11:03:50 start drift gpt_adam999_step_decay_s0 on cpu
+11:03:50 start drift gpt_adam999_cosine_restarts_s0 on cpu
+11:03:50 start drift gpt_adam999_long_warmup_s0 on cpu
+11:03:50 start drift gpt_adam999_mixture_shift_s0 on cpu
+11:03:50 start drift gpt_adam999_mixture_ramp_s0 on cpu
+11:03:50 start drift gpt_adam999_noise_ramp_s0 on cpu
+11:20:05 done drift gpt_preln_clean_s0 (cuda): exit 0
+11:20:05 start drift gpt_preln_cosine_restarts_s0 on cuda
+11:20:07 done drift gpt_preln_step_decay_s0 (cuda): exit 0
+11:20:07 start drift gpt_preln_long_warmup_s0 on cuda
+11:37:14 done drift gpt_preln_cosine_restarts_s0 (cuda): exit 0
+11:37:14 start drift gpt_preln_mixture_shift_s0 on cuda
+11:37:16 done drift gpt_preln_long_warmup_s0 (cuda): exit 0
+11:37:16 start drift gpt_preln_mixture_ramp_s0 on cuda
+11:54:06 done drift gpt_preln_mixture_shift_s0 (cuda): exit 0
+11:54:06 done drift gpt_preln_mixture_ramp_s0 (cuda): exit 0
+11:54:06 start drift gpt_preln_noise_ramp_s0 on cuda
+11:54:06 start drift gpt_postln_clean_s0 on cuda
+12:09:15 done drift gpt_postln_clean_s0 (cuda): exit 0
+12:09:15 start drift gpt_postln_step_decay_s0 on cuda
+12:09:17 done drift gpt_preln_noise_ramp_s0 (cuda): exit 0
+12:09:17 start drift gpt_postln_cosine_restarts_s0 on cuda
+12:22:59 done drift gpt_postln_cosine_restarts_s0 (cuda): exit 0
+12:22:59 start drift gpt_postln_long_warmup_s0 on cuda
+12:23:03 done drift gpt_postln_step_decay_s0 (cuda): exit 0
+12:23:03 start drift gpt_postln_mixture_shift_s0 on cuda
+12:36:46 done drift gpt_postln_long_warmup_s0 (cuda): exit 0
+12:36:46 start drift gpt_postln_mixture_ramp_s0 on cuda
+12:36:50 done drift gpt_postln_mixture_shift_s0 (cuda): exit 0
+12:36:50 start drift gpt_postln_noise_ramp_s0 on cuda
+12:39:08 done drift gpt_adam999_clean_s0 (cpu): exit 0
+12:39:08 done drift gpt_adam999_long_warmup_s0 (cpu): exit 0
+12:39:08 start drift lstm_clean_s0 on cpu
+12:39:08 start drift lstm_step_decay_s0 on cpu
+12:39:12 done drift gpt_adam999_step_decay_s0 (cpu): exit 0
+12:39:12 start drift lstm_cosine_restarts_s0 on cpu
+12:39:14 done drift gpt_adam999_noise_ramp_s0 (cpu): exit 0
+12:39:14 start drift lstm_long_warmup_s0 on cpu
+12:39:16 done drift gpt_adam999_cosine_restarts_s0 (cpu): exit 0
+12:39:16 start drift lstm_mixture_shift_s0 on cpu
+12:39:20 done drift gpt_adam999_mixture_shift_s0 (cpu): exit 0
+12:39:20 done drift gpt_adam999_mixture_ramp_s0 (cpu): exit 0
+12:39:20 start drift lstm_mixture_ramp_s0 on cpu
+12:39:20 start drift lstm_noise_ramp_s0 on cpu
+12:51:59 done drift gpt_postln_noise_ramp_s0 (cuda): exit 0
+12:51:59 start faults gpt_preln_s100 on cuda
+12:52:07 done drift gpt_postln_mixture_ramp_s0 (cuda): exit 0
+12:52:07 start faults gpt_preln_s101 on cuda
+12:56:15 done faults gpt_preln_s101 (cuda): exit 0
+12:56:15 start faults gpt_preln_s102 on cuda
+12:56:21 done faults gpt_preln_s100 (cuda): exit 0
+12:56:21 start faults gpt_preln_s103 on cuda
+13:00:31 done faults gpt_preln_s102 (cuda): exit 0
+13:00:31 start faults gpt_preln_s104 on cuda
+13:00:35 done faults gpt_preln_s103 (cuda): exit 0
+13:00:35 start faults gpt_preln_s105 on cuda
+13:04:43 done faults gpt_preln_s105 (cuda): exit 0
+13:04:43 start faults gpt_postln_s100 on cuda
+13:04:53 done faults gpt_preln_s104 (cuda): exit 0
+13:04:53 start faults gpt_postln_s101 on cuda
+13:09:02 done faults gpt_postln_s101 (cuda): exit 0
+13:09:02 start faults gpt_postln_s102 on cuda
+13:09:06 done faults gpt_postln_s100 (cuda): exit 0
+13:09:06 start faults gpt_postln_s103 on cuda
+13:13:16 done faults gpt_postln_s102 (cuda): exit 0
+13:13:16 start faults gpt_postln_s104 on cuda
+13:13:20 done faults gpt_postln_s103 (cuda): exit 0
+13:13:20 start faults gpt_postln_s105 on cuda
+13:17:26 done faults gpt_postln_s105 (cuda): exit 0
+13:17:36 done faults gpt_postln_s104 (cuda): exit 0
+13:49:59 done drift lstm_step_decay_s0 (cpu): exit 0
+13:49:59 start faults gpt_adam999_s100 on cpu
+13:50:01 done drift lstm_clean_s0 (cpu): exit 0
+13:50:01 start faults gpt_adam999_s101 on cpu
+13:50:05 done drift lstm_cosine_restarts_s0 (cpu): exit 0
+13:50:05 start faults gpt_adam999_s102 on cpu
+13:50:09 done drift lstm_long_warmup_s0 (cpu): exit 0
+13:50:09 start faults gpt_adam999_s103 on cpu
+13:50:11 done drift lstm_noise_ramp_s0 (cpu): exit 0
+13:50:11 start faults gpt_adam999_s104 on cpu
+13:50:17 done drift lstm_mixture_shift_s0 (cpu): exit 0
+13:50:17 done drift lstm_mixture_ramp_s0 (cpu): exit 0
+13:50:17 start faults gpt_adam999_s105 on cpu
+13:50:17 start faults lstm_s100 on cpu
+14:21:19 done faults gpt_adam999_s101 (cpu): exit 0
+14:21:19 start faults lstm_s101 on cpu
+14:21:21 done faults gpt_adam999_s105 (cpu): exit 0
+14:21:21 start faults lstm_s102 on cpu
+14:21:49 done faults gpt_adam999_s102 (cpu): exit 0
+14:21:49 start faults lstm_s103 on cpu
+14:22:31 done faults gpt_adam999_s103 (cpu): exit 0
+14:22:31 start faults lstm_s104 on cpu
+14:23:21 done faults gpt_adam999_s104 (cpu): exit 0
+14:23:21 start faults lstm_s105 on cpu
+14:23:27 done faults gpt_adam999_s100 (cpu): exit 0
+14:23:27 start drift convnet_clean_s0 on cpu
+14:29:09 done faults lstm_s100 (cpu): exit 0
+14:29:09 start drift convnet_step_decay_s0 on cpu
+14:33:27 done drift convnet_clean_s0 (cpu): exit 0
+14:33:27 start drift convnet_cosine_restarts_s0 on cpu
+14:38:45 done drift convnet_step_decay_s0 (cpu): exit 0
+14:38:45 start drift convnet_long_warmup_s0 on cpu
+14:42:59 done drift convnet_cosine_restarts_s0 (cpu): exit 0
+14:42:59 start drift convnet_mixture_shift_s0 on cpu
+14:48:20 done drift convnet_long_warmup_s0 (cpu): exit 0
+14:48:20 start drift convnet_mixture_ramp_s0 on cpu
+14:52:40 done drift convnet_mixture_shift_s0 (cpu): exit 0
+14:52:40 start drift convnet_noise_ramp_s0 on cpu
+14:53:40 done faults lstm_s101 (cpu): exit 0
+14:53:40 start drift mlp_clean_s0 on cpu
+14:54:24 done faults lstm_s102 (cpu): exit 0
+14:54:24 start drift mlp_step_decay_s0 on cpu
+14:55:26 done faults lstm_s105 (cpu): exit 0
+14:55:26 start drift mlp_cosine_restarts_s0 on cpu
+14:55:34 done faults lstm_s103 (cpu): exit 0
+14:55:34 start drift mlp_long_warmup_s0 on cpu
+14:56:30 done faults lstm_s104 (cpu): exit 0
+14:56:30 start drift mlp_mixture_shift_s0 on cpu
+14:57:04 done drift convnet_mixture_ramp_s0 (cpu): exit 0
+14:57:04 done drift mlp_clean_s0 (cpu): exit 0
+14:57:04 start drift mlp_mixture_ramp_s0 on cpu
+14:57:04 start drift mlp_noise_ramp_s0 on cpu
+14:57:36 done drift mlp_step_decay_s0 (cpu): exit 0
+14:57:36 start faults convnet_s100 on cpu
+14:58:26 done drift mlp_cosine_restarts_s0 (cpu): exit 0
+14:58:26 start faults convnet_s101 on cpu
+14:58:34 done drift mlp_long_warmup_s0 (cpu): exit 0
+14:58:34 start faults convnet_s102 on cpu
+14:59:38 done drift mlp_mixture_shift_s0 (cpu): exit 0
+14:59:38 start faults convnet_s103 on cpu
+15:00:04 done drift convnet_noise_ramp_s0 (cpu): exit 0
+15:00:04 start faults convnet_s104 on cpu
+15:00:12 done drift mlp_noise_ramp_s0 (cpu): exit 0
+15:00:12 start faults convnet_s105 on cpu
+15:00:20 done drift mlp_mixture_ramp_s0 (cpu): exit 0
+15:00:20 start faults mlp_s100 on cpu
+15:00:34 done faults convnet_s100 (cpu): exit 0
+15:00:34 start faults mlp_s101 on cpu
+15:01:16 done faults mlp_s100 (cpu): exit 0
+15:01:16 start faults mlp_s102 on cpu
+15:01:22 done faults convnet_s101 (cpu): exit 0
+15:01:22 start faults mlp_s103 on cpu
+15:01:28 done faults mlp_s101 (cpu): exit 0
+15:01:28 start faults mlp_s104 on cpu
+15:01:38 done faults convnet_s102 (cpu): exit 0
+15:01:38 start faults mlp_s105 on cpu
+15:02:04 done faults mlp_s102 (cpu): exit 0
+15:02:10 done faults mlp_s103 (cpu): exit 0
+15:02:16 done faults mlp_s104 (cpu): exit 0
+15:02:26 done faults mlp_s105 (cpu): exit 0
+15:02:38 done faults convnet_s103 (cpu): exit 0
+15:02:58 done faults convnet_s105 (cpu): exit 0
+15:03:02 done faults convnet_s104 (cpu): exit 0
+failed: none

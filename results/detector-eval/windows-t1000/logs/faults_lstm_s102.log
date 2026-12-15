@@ -1,0 +1,8 @@
+lstm_s102 clean: max loss 1.8334 final 1.6971 983s
+lstm_s102 shard_1: max loss 5.1388 final 1.6975 1142s
+lstm_s102 shard_5: max loss 5.1388 final 1.6975 1306s
+lstm_s102 shard_20: max loss 5.1388 final 1.7079 1470s
+lstm_s102 lr_3: max loss 1.9621 final 1.7819 1634s
+lstm_s102 lr_10: max loss 2.2126 final 1.9548 1799s
+lstm_s102 lr_30: max loss 3.8553 final 2.1905 1959s
+{"kind": "faults", "arch": "lstm", "seed": 102, "device": "cpu", "fork": 2443, "horizon": 500, "steps_trained": 5943, "seconds": 1959, "seconds_per_step": 0.3296416393538707, "schedule_steps": 10000, "corpus": {"name": "enwik8", "bytes": 40000000, "sha256": "dbfcd76b5b479957414650c12340899b9e557f882ba1a4c9407b96b7be0afb0c"}, "faults": ["shard_1", "shard_5", "shard_20", "lr_3", "lr_10", "lr_30"], "segments": {"clean": {"nonfinite_loss": 0, "loss_at_fork": 1.6156985759735107, "max_loss": 1.8333714008331299, "final_loss": 1.6970667839050293}, "shard_1": {"nonfinite_loss": 0, "loss_at_fork": 5.138847827911377, "max_loss": 5.138847827911377, "final_loss": 1.6974948644638062}, "shard_5": {"nonfinite_loss": 0, "loss_at_fork": 5.138847827911377, "max_loss": 5.138847827911377, "final_loss": 1.69748854637146}, "shard_20": {"nonfinite_loss": 0, "loss_at_fork": 5.138847827911377, "max_loss": 5.138847827911377, "final_loss": 1.707945704460144}, "lr_3": {"nonfinite_loss": 0, "loss_at_fork": 1.6156985759735107, "max_loss": 1.9620893001556396, "final_loss": 1.78189218044281}, "lr_10": {"nonfinite_loss": 0, "loss_at_fork": 1.6156985759735107, "max_loss": 2.212559700012207, "final_loss": 1.9548287391662598}, "lr_30": {"nonfinite_loss": 0, "loss_at_fork": 1.6156985759735107, "max_loss": 3.8553316593170166, "final_loss": 2.1905341148376465}}}

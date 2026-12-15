@@ -10,12 +10,14 @@ file, whether the checkout was modified), its environment and its command line.
 | `v0.1.0/` | tag `v0.1.0`: the code of commit `dc1de2b` | the full reproduction on two machines |
 | `v0.1.1/` | tag `v0.1.1`: `v0.1.0` + the float32-coefficient fix (`62b3f5c`, merged) + version 0.1.1 | the integrity matrix and test suite re-run with the fix, on both machines |
 | `distributed-restarts/` | commits `58f8ffe` / `97fdb26` (before the fixes), `d3b8150` and `0e16544` (after) | failures that end in a supervisor restart (kill mid-save, kill or failure mid-step, hang, PG timeout, another world size): gloo on CPU (2 and 4 ranks, `--spawn` and `torchrun`), NCCL on 4 × A100 with NVLink; two bugs found and fixed ([README](distributed-restarts/README.md)) |
+| `detector-eval/` | commit `56115b0` (`v0.1.1` + the review fixes `7257703` + the evaluation scripts) | the detector under drift and against simple baselines: 42 drift runs, 36 fault-injection runs, `evaluation.json`; `docs/detector_evaluation.md` |
 
 Check a folder against the source it claims:
 
 ```
 git checkout v0.1.0 && python scripts/check_provenance.py results/v0.1.0
 git checkout v0.1.1 && python scripts/check_provenance.py results/v0.1.1
+git checkout 56115b0 && python scripts/check_provenance.py results/detector-eval
 ```
 
 ## Machines
@@ -137,3 +139,18 @@ version lines.
 The fix adds three test cases. One checks that a step computed with float32 coefficients passes,
 and is flagged when only the float64 coefficients are accepted. Two check that a momentum fault and
 a second-moment fault inside such a step are still caught.
+
+## detector-eval: drift and baselines
+
+Fresh clone of `56115b0` on the Windows T1000 workstation, enwik8 checked against the SHA-256 of
+`v0.1.0`. `python examples/detector_eval.py runs` trained every run (`windows-t1000/logs/driver.log`;
+none failed), then `analyze` wrote `evaluation.json` in the same clone. `docs/detector_evaluation.md` is
+rendered from that JSON by `python examples/detector_eval.py report`. The report template changed after
+`56115b0`; the code that computes results did not, so check this folder at `56115b0`.
+
+| path | what |
+|---|---|
+| `windows-t1000/drift/<arch>_<scenario>_s0/` | 7 scenarios x 6 architectures, 10,000 steps, RunGuard in shadow mode: audit log (gzipped; all 42 verify and replay), per-step series (loss, gradient norm, LR, mixture share, noise), summary |
+| `windows-t1000/faults/<arch>_s<seed>/` | seeds 100-105: a clean trunk and 7 continuations from the fork (clean, 3 corrupted-shard sizes, 3 LR multipliers); per-step series and summary |
+| `windows-t1000/logs/` | each run's log, the driver's log and the analysis log |
+| `evaluation.json` | every number in `docs/detector_evaluation.md` |

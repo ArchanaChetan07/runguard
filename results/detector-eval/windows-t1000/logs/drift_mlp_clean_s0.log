@@ -1,0 +1,6 @@
+mlp_clean_s0 step 0 loss 0.0183 continue 0s
+mlp_clean_s0 step 2000 loss 0.0114 continue 44s
+mlp_clean_s0 step 4000 loss 0.0124 continue 84s
+mlp_clean_s0 step 6000 loss 0.0117 continue 121s
+mlp_clean_s0 step 8000 loss 0.0081 continue 155s
+{"kind": "drift", "arch": "mlp", "scenario": "clean", "seed": 0, "device": "cpu", "steps": 10000, "seconds": 189, "seconds_per_step": 0.018890723419189452, "burn_in": 1000, "corpus": null, "second_source": "second random teacher", "alarms": 0, "incidents": [], "would_halt": [], "integrity_violations": 0, "integrity_checked_steps": 10000, "checkpoints": 9, "checkpoints_verified": 9, "final_loss": 0.010917597450315952}

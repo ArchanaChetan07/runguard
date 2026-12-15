@@ -1,0 +1,115 @@
+{
+ "kind": "faults",
+ "arch": "convnet",
+ "seed": 104,
+ "device": "cpu",
+ "fork": 2704,
+ "horizon": 500,
+ "steps_trained": 6204,
+ "seconds": 166,
+ "seconds_per_step": 0.026687357481028632,
+ "schedule_steps": 10000,
+ "corpus": null,
+ "faults": [
+  "shard_1",
+  "shard_5",
+  "shard_20",
+  "lr_3",
+  "lr_10",
+  "lr_30"
+ ],
+ "segments": {
+  "clean": {
+   "nonfinite_loss": 0,
+   "loss_at_fork": 1.8636335134506226,
+   "max_loss": 2.3073596954345703,
+   "final_loss": 1.8563244342803955
+  },
+  "shard_1": {
+   "nonfinite_loss": 0,
+   "loss_at_fork": 2.259983777999878,
+   "max_loss": 2.3030741214752197,
+   "final_loss": 1.8502908945083618
+  },
+  "shard_5": {
+   "nonfinite_loss": 0,
+   "loss_at_fork": 2.259983777999878,
+   "max_loss": 2.439291000366211,
+   "final_loss": 1.8590642213821411
+  },
+  "shard_20": {
+   "nonfinite_loss": 0,
+   "loss_at_fork": 2.259983777999878,
+   "max_loss": 2.5420830249786377,
+   "final_loss": 1.8553450107574463
+  },
+  "lr_3": {
+   "nonfinite_loss": 0,
+   "loss_at_fork": 1.8636335134506226,
+   "max_loss": 2.3037943840026855,
+   "final_loss": 1.8501291275024414
+  },
+  "lr_10": {
+   "nonfinite_loss": 0,
+   "loss_at_fork": 1.8636335134506226,
+   "max_loss": 2.3322579860687256,
+   "final_loss": 1.8658959865570068
+  },
+  "lr_30": {
+   "nonfinite_loss": 0,
+   "loss_at_fork": 1.8636335134506226,
+   "max_loss": 2.40859055519104,
+   "final_loss": 1.9342379570007324
+  }
+ },
+ "provenance": {
+  "source": {
+   "commit": "56115b032cc86742c5d61b963f94ca067228ef4b",
+   "trees": {
+    "src": "73b849237e14ad4e258ec192d4ada1dccef29dfb",
+    "examples": "0a653a46ef468f18bd615f2ca9792d4f822c97b3",
+    "scripts": "11d75b58c8e0fc6c19033e07a231982f531572af",
+    "tests": "05be5f4e05d75ee1548ae0b8338839265bdd093b",
+    "pyproject.toml": "aa9e3023f57a67e034631b6988f903619fe80d29"
+   },
+   "dirty": false,
+   "content_sha256": "133594ba637d78b37d297942b6fe2153cdc6b27dc4c8d52fbc98e66598fab893",
+   "describe": "v0.1.1-10-g56115b0"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 2,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-14T23:00:10Z",
+  "finished_utc": "2026-12-14T23:03:00Z",
+  "command": [
+   "<repo>/examples/detector_runs.py",
+   "faults",
+   "--arch",
+   "convnet",
+   "--seed",
+   "104",
+   "--device",
+   "cpu",
+   "--threads",
+   "2",
+   "--out",
+   "runs\\deteval\\faults",
+   "--horizon",
+   "500"
+  ]
+ }
+}

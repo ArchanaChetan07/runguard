@@ -162,6 +162,25 @@ difference, on any rank, rejects the checkpoint and raises `RestoreError` on eve
 loads before anything can be checked, so the in-memory state is then partly overwritten: load the
 next target (`plan_recovery()`) or stop.
 
+## With TorchFT (optional, Linux)
+
+`runguard.integrations.torchft.TorchFTGuard` runs RunGuard in each TorchFT replica group. Each step is a
+transaction: pre-update checks, a veto exchanged with every group, then TorchFT's commit vote. A peer's
+state received in a heal is verified before the group commits on it. Validated with real TorchFT on CPU
+over gloo, two groups on one machine; GPUs, NCCL and multi-node are not tested. It is not autonomous
+fault recovery:
+
+- TorchFT heals copy a peer's *current* state, so a rollback is job-wide, from a durable checkpoint, by an
+  operator.
+- A heal does not transfer RNG or data-loader state, so the run after it differs from an uninterrupted
+  one, and every heal record says so.
+- A failed collective is TorchFT's to rebuild.
+- Quorum safety depends on the lighthouse's `--min_replicas`. RunGuard checks it at start-up, if you give
+  it the numbers.
+
+Details: [`docs/torchft_integration.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/torchft_integration.md),
+results: [`docs/distributed_validation.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/distributed_validation.md).
+
 ## How it decides
 
 [`docs/architecture.md`](https://github.com/ArchanaChetan07/runguard/blob/master/docs/architecture.md) describes the components, the per-step data
@@ -206,11 +225,19 @@ anytime-valid property of your run.
 
 Details are in [Results](#3-false-positive-rate).
 
-*Not measured yet.*
-- False alarms under deliberate drift: schedule changes, data-mixture shifts.
-- Comparisons at matched false-alarm rates with simple baselines: a rolling MAD threshold, EWMA,
-  Page-Hinkley and CUSUM.
-- Rates at production step times and model sizes.
+*Measured since: drift and baselines* ([docs/detector_evaluation.md](docs/detector_evaluation.md), small
+models on one workstation). The numbers are reported whichever detector they favour.
+- Under deliberate drift (LR step decay, cosine restarts, a long warmup, data-mixture shifts, label-noise
+  ramps; 324,000 steps), RunGuard raised 31 false alarms per million steps (95% CI 15 to 57), with no
+  would-be halt. Cosine restarts and an abrupt mixture shift each ran at 74 per million, above the
+  50-per-million target (their intervals include it).
+- At matched false-alarm rates on loss and gradient norm, over 216 injected faults: CUSUM and
+  Page-Hinkley detected 80%, RunGuard's detector 62%, its whole policy 75%, EWMA 59% and a rolling MAD
+  threshold 39%. The largest gap is a 3x learning rate: CUSUM caught 75%, RunGuard 17%. At the same
+  thresholds, CUSUM raised twice RunGuard's false alarms under drift, mostly at LR restarts.
+
+*Not measured yet.* Rates at production step times and model sizes. The per-hour figures in the
+evaluation convert measured per-step rates.
 
 Calibrate and measure on stable stretches of your own runs, in shadow mode, before relying on a
 rate.
@@ -716,6 +743,9 @@ Measure on your own hardware with `examples/overhead.py`.
 
 ## Limitations (read before relying on it)
 
+- **With TorchFT:** a rollback is job-wide and manual, because TorchFT heals copy current state. Heals
+  do not restore RNG or data-loader state. A quorum split is detected and refused, not prevented: set the
+  lighthouse's `--min_replicas` to a majority of the groups. Tested on CPU over gloo only.
 - **Fused Adam on PyTorch ≥ 2.10 needs `v0.1.1`.** PyTorch's fused Adam / AdamW kernel now
   computes with float32 betas, and `1 − float32(0.999)` differs from `1 − 0.999` by 1.3e-5
   relative, above the in-step tolerance. `v0.1.0` therefore flagged correct steps: 187–909 false

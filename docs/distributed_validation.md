@@ -20,7 +20,7 @@ mid-step, a hang, a process-group timeout and another world size, with two open 
 (`results/distributed-restarts/README.md`); NCCL on 4 × A100 SXM4 with NVLink, the same scenarios,
 before the two fixes they led to. Not tested: multi-node; the fixed code on GPUs.
 
-## RunGuard + TorchFT (branch `torchft-ghcr`)
+## RunGuard + TorchFT
 
 ### Mocked TorchFT: `tests/test_torchft_mock.py`, 15 tests
 

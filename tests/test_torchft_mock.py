@@ -24,6 +24,7 @@ from runguard.integrations.torchft import (RecoveryState, TorchFTConfig, TorchFT
                                            TorchFTIntegrationError)
 
 S = RecoveryState
+pytestmark = pytest.mark.filterwarnings("ignore:RunGuard/TorchFT. quorum safety not checked")
 
 
 class FakeWork:
@@ -447,3 +448,67 @@ def test_importing_the_integration_does_not_import_torchft():
     src = str(Path(__file__).resolve().parents[1] / "src")
     subprocess.run([sys.executable, "-c", code], check=True, stdin=subprocess.DEVNULL,
                    env={**__import__("os").environ, "PYTHONPATH": src})
+
+
+# -- 9. quorum safety, trajectory disclosure, the report's TorchFT section ---------------------
+
+def _bare(tmp_path, name="g0", mgr=None, **ftkw):
+    model = torch.nn.Linear(4, 1)
+    opt = torch.optim.AdamW(model.parameters())
+    g = RunGuard(model, opt, Config.small_run(), audit_path=tmp_path / f"{name}.jsonl", replica_check=False,
+                 skipped_step_is_overflow=False)
+    return g, TorchFTGuard(g, mgr or FakeManager(), opt, TorchFTConfig(group_id=name, **ftkw), model=model)
+
+
+def test_the_quorum_check_flags_a_minority_quorum(tmp_path):
+    mgr = FakeManager()
+    mgr._min_replica_size = 1
+    with pytest.warns(UserWarning, match="minority"):
+        g, ft = _bare(tmp_path, mgr=mgr, replica_groups=4, lighthouse_min_replicas=2)
+    q = _kinds(tmp_path / "g0.jsonl", "torchft_header")[0]["data"]["quorum_check"]
+    assert q["ok"] is False and any("min_replica_size=1" in p for p in q["problems"])
+    g.close(report=False)
+    with pytest.raises(TorchFTIntegrationError, match="minority"):
+        _bare(tmp_path, "g1", mgr=mgr, replica_groups=4, lighthouse_min_replicas=2, require_safe_quorum=True)
+    with pytest.raises(TorchFTIntegrationError, match="not checked"):
+        _bare(tmp_path, "g2", require_safe_quorum=True)
+    mgr3 = FakeManager()
+    mgr3._min_replica_size = 1
+    g, ft = _bare(tmp_path, "g3", mgr=mgr3, replica_groups=4, lighthouse_min_replicas=3, require_safe_quorum=True)
+    assert ft.quorum["ok"] is True
+    g.close(report=False)
+
+
+def test_a_heal_states_what_it_did_not_restore_and_the_report_shows_it(tmp_path):
+    from runguard.report import build_report
+    src, smodel, smgr = _source(tmp_path)
+    payload = src.heal.state()
+    ft, model, opt, mgr = _group(tmp_path, "g1", seed=12)
+    gen = torch.Generator().manual_seed(15)
+    _train(ft, model, 5, gen)
+    mgr.pending = (payload["manifest"]["torchft_step"], {"runguard_state": payload})
+    _train(ft, model, 2, gen)
+    (heal,) = _kinds(tmp_path / "g1.jsonl", "heal")
+    assert any("RNG state is per replica" in t for t in heal["data"]["trajectory"])
+    assert any("data-loader position" in t for t in heal["data"]["trajectory"])
+    ft.close(report=False)
+    src.close(report=False)
+    text = build_report(tmp_path / "g1.jsonl")
+    assert "## TorchFT" in text and "Quorum: not checked" in text and "RNG state is per replica" in text
+    assert "| 6 | src (25) | yes |" in text
+    assert replay(read(tmp_path / "g1.jsonl")).ok
+
+
+def test_a_group_waiting_for_a_heal_in_a_minority_quorum_records_the_split(tmp_path):
+    ft, model, opt, mgr = _group(tmp_path, "g1", seed=12, replica_groups=2, lighthouse_min_replicas=1,
+                                 heal_wait_steps=5)
+    ft.coord.state = S.RECOVERY_REQUESTED          # as in a process restarted to be healed
+    mgr.num_participants = lambda: 1               # alone in its quorum: no peer can heal it
+    gen = torch.Generator().manual_seed(16)
+    out = _train(ft, model, 5, gen)
+    assert not any(c for c, _ in out)              # never commits on its own state
+    (ev,) = _events(tmp_path / "g1.jsonl", "minority_quorum")
+    assert ev["attempt"] == 3 and ev["data"]["participants"] == 1
+    with pytest.raises(TorchFTHalt, match="minority quorum"):
+        _train(ft, model, 1, gen)
+    ft.close(report=False)

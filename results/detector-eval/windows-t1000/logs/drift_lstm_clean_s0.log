@@ -1,0 +1,6 @@
+lstm_clean_s0 step 0 loss 5.5492 continue 0s
+lstm_clean_s0 step 2000 loss 1.7279 continue 925s
+lstm_clean_s0 step 4000 loss 1.3361 continue 1854s
+lstm_clean_s0 step 6000 loss 1.5312 continue 2694s
+lstm_clean_s0 step 8000 loss 1.5531 continue 3461s
+{"kind": "drift", "arch": "lstm", "scenario": "clean", "seed": 0, "device": "cpu", "steps": 10000, "seconds": 4229, "seconds_per_step": 0.42294137806892396, "burn_in": 1000, "corpus": {"name": "enwik8", "bytes": 40000000, "sha256": "dbfcd76b5b479957414650c12340899b9e557f882ba1a4c9407b96b7be0afb0c"}, "second_source": {"name": "python-stdlib", "python": "3.11.5", "files": 607, "bytes": 8000000, "sha256": "1886bf9a32fa9fdef635af87175c4ecf68fac8b05135f402a5f4f9239c064f75", "path": "~\\anaconda3\\Lib"}, "alarms": 0, "incidents": [], "would_halt": [], "integrity_violations": 0, "integrity_checked_steps": 10000, "checkpoints": 9, "checkpoints_verified": 9, "final_loss": 1.3431364297866821}
