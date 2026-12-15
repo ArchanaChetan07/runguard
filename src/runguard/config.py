@@ -118,7 +118,11 @@ class Config:
     def small_run(cls, **kw) -> "Config":
         cals, src = load_calibration("small_gpt")
         specs = [SignalSpec(s, s != "curv", 100, 500) for s in SIGNALS]
-        kw = {"burn_in": 1000, "stats_every": 1, "replica_check_every": 50, **kw}
+        # fast_sigma / cusum_h: the residual rules (detector.FastRules), tuned on the false-alarm study's
+        # clean seeds 0-1 to the design target, 0.05 alarm events per 1000 steps
+        # (results/detector-v2/tuning.json, rounded up; docs/detector_v2.md)
+        kw = {"burn_in": 1000, "stats_every": 1, "replica_check_every": 50, "fast_sigma": 14.40,
+              "cusum_h": 28.29, **kw}
         if "policy" not in kw:
             kw["policy"] = PolicyConfig(baseline_window=100, min_baseline=50, patience=300, watch_steps=100)
         return cls(signals=specs, calibrators=cals, calibration_source=src, **kw)

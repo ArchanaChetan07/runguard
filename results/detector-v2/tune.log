@@ -1,0 +1,4 @@
+calibration: 228000 monitored steps; e-detector alone: 2 events (9s)
+matched: fast_sigma 29.0000, cusum_h 55.1562: 2 events (budget 2) (119s)
+target: fast_sigma 14.3984, cusum_h 28.2812: 11 events (budget 11) (215s)
+wrote results\detector-v2\tuning.json

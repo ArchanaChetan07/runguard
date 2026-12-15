@@ -125,3 +125,44 @@ def test_missing_and_nonfinite_values_are_neutral():
         o = det.update(s, {"loss": math.inf if s == 250 else 2.0 + 0.01 * math.sin(s), "gnorm": None})
         assert math.isfinite(o.log_stat)
     assert det.streams["gnorm"].n_obs == 0 and det.streams["loss"].n_obs == 299
+
+
+# -- residual rules (FastRules) ---------------------------------------------------------
+def _stream(n=3000, seed=0):
+    rng = np.random.default_rng(seed)
+    return np.exp(0.02 * rng.standard_normal(n)) * 2.0
+
+
+def _alarms(xs, rules):
+    from runguard.detector import FastRules  # noqa: F401
+    det = EDetector([SignalSpec("loss", True, 100, 500)], None, 1e12, 1000, seed=0, rules=rules)
+    return [(t, o.rule) for t, x in enumerate(xs) for o in [det.update(t, {"loss": float(x)})] if o.alarm]
+
+
+def test_fast_rule_catches_one_extreme_step_the_e_detector_cannot():
+    from runguard.detector import FastRules
+    xs = _stream()
+    xs[2000] *= 3.0                                     # one step, ~55 sigma
+    assert _alarms(xs, None) == []                       # one e-value never reaches the threshold
+    assert _alarms(xs, FastRules(fast_sigma=20.0)) == [(2000, "fast")]
+
+
+def test_cusum_rule_catches_a_mild_sustained_shift_and_restarts():
+    from runguard.detector import FastRules
+    xs = _stream()
+    xs[2000:] *= np.exp(0.03)                            # +1.5 sigma, sustained
+    al = _alarms(xs, FastRules(cusum_h=10.0))
+    assert al and al[0][1] == "cusum" and 2000 <= al[0][0] < 2030
+    assert _alarms(_stream(), FastRules(fast_sigma=20.0, cusum_h=40.0)) == []
+
+
+def test_rules_are_off_by_default_and_for_configs_from_old_logs():
+    from runguard.config import Config
+    from runguard.policy import Monitor
+    old = Config.small_run().to_dict()
+    for k in ("fast_sigma", "cusum_h", "cusum_k"):
+        old.pop(k)                                       # a config written before the rules existed
+    assert Monitor(Config.from_dict(old)).detector.rules is None
+    assert Monitor(Config.default()).detector.rules is None
+    rules = Monitor(Config.small_run()).detector.rules
+    assert rules is not None and rules.fast_sigma == 14.40 and rules.cusum_h == 28.29
