@@ -96,6 +96,8 @@ from datetime import timedelta
 from pathlib import Path
 
 import torch
+import torch._dynamo  # noqa: F401  # eagerly: imported lazily (DDP's constructor) while NCCL's
+#   debug dump of a failed attempt ran, it raised ImportError (IndentedBuffer, torch 2.11)
 import torch.distributed as dist
 import torch.nn.functional as F
 
@@ -220,11 +222,14 @@ def worker(rank: int, world: int, a, scenario: str, port: int | None = None, att
     pg_timeout = a.pg_timeout if scenario == "timeout" else 120.0
     if port is None and "TORCHELASTIC_RESTART_COUNT" in os.environ:
         # torchrun keeps its store across restarts; a restarted attempt found the dead attempt's
-        # peer addresses in it (gloo: "connectFullMesh ... Connection refused", torch 2.10):
-        # every attempt gets its own key prefix
+        # peer addresses in it (gloo: "connectFullMesh ... Connection refused"; NCCL across two
+        # agents: "socketPollConnect ... refused"). Every launch of the group gets its own key
+        # prefix, from a counter in the store: TORCHELASTIC_RESTART_COUNT cannot be used, as only
+        # the agent whose worker failed counts the restart
         store = dist.TCPStore(os.environ["MASTER_ADDR"], int(os.environ["MASTER_PORT"]), is_master=False,
                               timeout=timedelta(seconds=300))
-        dist.init_process_group(a.backend, store=dist.PrefixStore(f"attempt{attempt}", store), rank=rank,
+        generation = (store.add(f"multigpu_faults/launches/{world}", 1) - 1) // world
+        dist.init_process_group(a.backend, store=dist.PrefixStore(f"launch{generation}", store), rank=rank,
                                 world_size=world, timeout=timedelta(seconds=pg_timeout))
     else:
         dist.init_process_group(a.backend, rank=rank, world_size=world, timeout=timedelta(seconds=pg_timeout))
