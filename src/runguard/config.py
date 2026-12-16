@@ -79,6 +79,9 @@ class Config:
     alarm_window: int = 1000       # error budget: at most alarm_alpha false alarms expected
     alarm_alpha: float = 0.05      #   per alarm_window steps (a design target; see README for measurements)
     burn_in: int = 2000            # steps before the detector may alarm (warmup is not "normal")
+    fast_sigma: float | None = None  # one-step rule on the loss / gnorm residual (FastRules); None: off
+    cusum_h: float | None = None     # CUSUM rule on the same residuals; None: off. Both off in logs
+    cusum_k: float = 0.5             #   written before they existed, so those logs replay unchanged
     stats_every: int = 10          # optimizer statistics (gnorm..curv) cadence
     integrity_every: int = 1       # optimizer-state invariant checks cadence
     integrity_rtol: float = 1e-5
@@ -115,7 +118,11 @@ class Config:
     def small_run(cls, **kw) -> "Config":
         cals, src = load_calibration("small_gpt")
         specs = [SignalSpec(s, s != "curv", 100, 500) for s in SIGNALS]
-        kw = {"burn_in": 1000, "stats_every": 1, "replica_check_every": 50, **kw}
+        # fast_sigma / cusum_h: the residual rules (detector.FastRules), tuned on the false-alarm study's
+        # clean seeds 0-1 to the design target, 0.05 alarm events per 1000 steps
+        # (results/detector-v2/tuning.json, rounded up; docs/detector_v2.md)
+        kw = {"burn_in": 1000, "stats_every": 1, "replica_check_every": 50, "fast_sigma": 14.40,
+              "cusum_h": 28.29, **kw}
         if "policy" not in kw:
             kw["policy"] = PolicyConfig(baseline_window=100, min_baseline=50, patience=300, watch_steps=100)
         return cls(signals=specs, calibrators=cals, calibration_source=src, **kw)

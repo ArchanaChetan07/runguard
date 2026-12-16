@@ -1,0 +1,69 @@
+{
+ "calibration_seeds": [
+  0,
+  1
+ ],
+ "steps": 228000,
+ "e_detector_events": 2,
+ "cusum_k": 0.5,
+ "budgets": {
+  "matched": 2,
+  "target": 11
+ },
+ "points": {
+  "matched": {
+   "fast_sigma": 29.0,
+   "cusum_h": 55.15625,
+   "events": 2,
+   "fast_only_events": 2
+  },
+  "target": {
+   "fast_sigma": 14.3984375,
+   "cusum_h": 28.28125,
+   "events": 11,
+   "fast_only_events": 11
+  }
+ },
+ "count_calls": 61,
+ "fa": "<repo>/results/v0.1.0/windows-t1000/fa",
+ "provenance": {
+  "source": {
+   "commit": "f498f5e2cffa5c5a04a830ade2ee4e5d64bfb1f7",
+   "trees": {
+    "src": "d7afae91229ef42313c8e3eab66a75447b3fd831",
+    "examples": "9a35d73a1c6d44fcc3359c95dddc27e97922cf88",
+    "scripts": "11d75b58c8e0fc6c19033e07a231982f531572af",
+    "tests": "ca6efb448704140338cc1f7d7763def763eaeea6",
+    "pyproject.toml": "bffef3223b4d74bbd1d859531c704406c224622b"
+   },
+   "dirty": false,
+   "content_sha256": "e62680d8cb4894848c014cec2861c9ce1ddbb0400a68db2591ff6bb77126eaf8",
+   "describe": "v0.1.1-17-gf498f5e"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 16,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-15T08:22:03Z",
+  "finished_utc": "2026-12-15T08:25:41Z",
+  "command": [
+   "examples/detector_v2.py",
+   "tune",
+   "--out",
+   "results/detector-v2/tuning.json"
+  ]
+ }
+}

@@ -1,0 +1,7 @@
+v1 replays (437s)
+matched: offline scored (930s)
+target: offline scored (1474s)
+six-signal replays: fa 18 logs (1935s)
+six-signal replays: drift 42 logs (2478s)
+six-signal replays: corruption 60 logs (2607s)
+wrote results\detector-v2\evaluation.json (2620s)

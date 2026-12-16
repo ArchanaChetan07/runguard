@@ -236,6 +236,20 @@ models on one workstation). The numbers are reported whichever detector they fav
   threshold 39%. The largest gap is a 3x learning rate: CUSUM caught 75%, RunGuard 17%. At the same
   thresholds, CUSUM raised twice RunGuard's false alarms under drift, mostly at LR restarts.
 
+*Since then: residual rules* ([docs/detector_v2.md](docs/detector_v2.md)). The figures above are for the
+detector as published. `Config.small_run()` now adds two rules on the same loss and gradient-norm
+residuals: a one-step fast path (an isolated extreme step, which one e-value cannot flag) and a CUSUM
+(a mild sustained shift). They were tuned on the calibration seeds only, to the 0.05-per-1000 design
+target. The rules are thresholds, not e-values: the theorem above does not cover them.
+- At the design-target thresholds, over the same 216 faults: RunGuard's detector with the rules detected
+  88% (89% with the policy), CUSUM 88%, Page-Hinkley 88%, the published detector 62%.
+- The cost is false alarms. On clean runs with all six signals, the rate rose from about 0.005 to about
+  0.05 per 1000 steps. Under drift, in-loop alarms rose from 10 to 60, mostly CUSUM alarms at LR
+  restarts. That is as drift-sensitive as CUSUM. None of these became a would-be halt.
+- Gradient corruption (one-step spikes, bit flips, a sustained 10x) was caught in all 36 runs;
+  optimizer-state corruption in all 24, by the integrity checks at delay 0.
+- `Config.default()` (OLMo-calibrated) keeps the rules off; logs written before them replay unchanged.
+
 *Not measured yet.* Rates at production step times and model sizes. The per-hour figures in the
 evaluation convert measured per-step rates.
 
