@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (2026-12-17)
 
 ### Detector: fast-path and CUSUM rules (docs/detector_v2.md)
 

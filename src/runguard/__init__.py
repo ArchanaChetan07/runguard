@@ -1,6 +1,6 @@
 """RunGuard: detect, diagnose and recover failing training runs."""
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 from .config import Config, PolicyConfig  # noqa: E402
 from .guard import EXIT_RESTART, CheckpointError, RestoreError, RunGuard, RunGuardHalt  # noqa: E402
