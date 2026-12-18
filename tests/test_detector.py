@@ -160,9 +160,43 @@ def test_rules_are_off_by_default_and_for_configs_from_old_logs():
     from runguard.config import Config
     from runguard.policy import Monitor
     old = Config.small_run().to_dict()
-    for k in ("fast_sigma", "cusum_h", "cusum_k"):
+    for k in ("fast_sigma", "cusum_h", "cusum_k", "lr_hold", "lr_jump"):
         old.pop(k)                                       # a config written before the rules existed
     assert Monitor(Config.from_dict(old)).detector.rules is None
     assert Monitor(Config.default()).detector.rules is None
     rules = Monitor(Config.small_run()).detector.rules
     assert rules is not None and rules.fast_sigma == 14.40 and rules.cusum_h == 28.29
+
+
+# -- LR-change hold ----------------------------------------------------------------------
+def _run_lr(xs, lrs, rules):
+    det = EDetector([SignalSpec("loss", True, 100, 500)], None, 1e12, 1000, seed=0, rules=rules)
+    return [t for t, (x, lr) in enumerate(zip(xs, lrs)) if det.update(t, {"loss": float(x)}, float(lr)).alarm], det
+
+
+def test_lr_hold_holds_a_scheduled_restart_but_not_a_new_peak():
+    from runguard.detector import FastRules
+    xs = _stream()
+    xs[2000:2300] *= np.exp(0.05)                         # the loss rises after the LR change
+    restart = np.where(np.arange(len(xs)) < 2000, 0.5, 1.0)   # back up to the peak of step 0..: below max
+    restart[:10] = 1.0                                     # the run's peak LR came earlier
+    rules = FastRules(cusum_h=10.0)
+    assert _run_lr(xs, restart, rules)[0]                  # without a hold: alarms
+    held, det = _run_lr(xs, restart, FastRules(cusum_h=10.0, lr_hold=400))
+    assert held == [] and det.holds == [10, 2000]      # the early drop to 0.5 is scheduled-looking too
+    bad = np.where(np.arange(len(xs)) < 2000, 1.0, 10.0)   # x10: above every earlier value
+    alarms, det = _run_lr(xs, bad, FastRules(cusum_h=10.0, lr_hold=400))
+    assert alarms and det.holds == []
+
+
+def test_lr_hold_is_off_by_default_and_for_old_configs():
+    from runguard.config import Config
+    from runguard.policy import Monitor, StepInput
+    old = Config.small_run().to_dict()
+    for k in ("fast_sigma", "cusum_h", "cusum_k", "lr_hold", "lr_jump"):
+        old.pop(k)
+    assert Monitor(Config.from_dict(old)).detector.rules is None
+    assert Config.default().lr_hold is None and Config.small_run().lr_hold == 200
+    row = StepInput(5, 1.0).to_dict()
+    row.pop("lr")                                          # a telemetry row written before StepInput.lr
+    assert StepInput(**row).lr is None

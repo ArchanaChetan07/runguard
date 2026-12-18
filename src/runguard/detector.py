@@ -194,10 +194,16 @@ class FastRules:
     cusum_h: float | None = None
     cusum_k: float = 0.5
     signals: tuple[str, ...] = ("loss", "gnorm")
+    # LR-change hold: after the learning rate changes by more than `lr_jump` (a ratio) in one step to a
+    # value no higher than the largest it has been, as a schedule does (a decay, a cosine restart, a
+    # resumed warmup), every detector alarm is held for `lr_hold` steps while the statistics restart.
+    # A jump above every earlier value (a bad config) is not held. Needs the LR (StepInput.lr).
+    lr_hold: int | None = None
+    lr_jump: float = 1.05
 
     @property
     def active(self) -> bool:
-        return self.fast_sigma is not None or self.cusum_h is not None
+        return self.fast_sigma is not None or self.cusum_h is not None or self.lr_hold is not None
 
 
 DEFAULT_LAMBDAS = (0.05, 0.2, 0.5, 0.8)
@@ -226,8 +232,25 @@ class EDetector:
         self.rules = rules if rules is not None and rules.active else None
         self.cusum = {name: 0.0 for name in (self.rules.signals if self.rules else ())}
         self.alarms_by_rule = {"sr": 0, "fast": 0, "cusum": 0}
+        self.lr_prev = self.lr_max = None
+        self.hold_until = -1            # alarms are held before this step
+        self.held = 0                   # alarms held (an LR-change hold was on)
+        self.holds: list[int] = []      # steps at which a hold started
 
-    def update(self, step: int, values: dict[str, float]) -> DetectorStep:
+    def _lr_update(self, step: int, lr: float | None) -> None:
+        rl = self.rules
+        if rl is None or rl.lr_hold is None or lr is None or not math.isfinite(lr) or lr <= 0:
+            return
+        prev, top = self.lr_prev, self.lr_max
+        self.lr_prev, self.lr_max = lr, lr if top is None else max(top, lr)
+        if prev is None or abs(math.log(lr / prev)) <= math.log(rl.lr_jump):
+            return
+        if lr <= top * rl.lr_jump:      # back to a level the run has used: a scheduled change
+            self.hold_until = step + rl.lr_hold
+            self.holds.append(step)
+
+    def update(self, step: int, values: dict[str, float], lr_in: float | None = None) -> DetectorStep:
+        """lr_in: the learning rate of this step (only the LR-change hold uses it)."""
         armed = step >= self.burn_in
         num = den = 0.0
         pvals, resid = {}, {}
@@ -250,6 +273,7 @@ class EDetector:
         self.logR = np.logaddexp(self.logR, 0.0) + inc
         m = float(np.max(self.logR))
         lr = m + math.log(float(np.mean(np.exp(self.logR - m))))
+        self._lr_update(step, lr_in)
         rule = "sr" if lr >= self.log_c else None
         if self.rules is not None and armed:
             rl = self.rules
@@ -263,6 +287,13 @@ class EDetector:
                         rule = "cusum"
                 if rule is None and rl.fast_sigma is not None and r >= rl.fast_sigma:
                     rule = "fast"
+        if step < self.hold_until:      # an LR-change hold: restart the statistics, raise nothing
+            if rule is not None:
+                self.held += 1
+            rule = None
+            self.logR[:] = -np.inf
+            for name in self.cusum:
+                self.cusum[name] = 0.0
         alarm = rule is not None
         if alarm:
             self.logR[:] = -np.inf

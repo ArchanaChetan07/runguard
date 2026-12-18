@@ -77,6 +77,7 @@ class StepInput:
     violations: list = field(default_factory=list)     # integrity.Violation.to_dict() of this step (all ranks)
     replica_checked: bool = False
     replica_mismatch: list = field(default_factory=list)  # ranks whose weights differ from rank 0's
+    lr: float | None = None                            # learning rate of this step (LR-change hold); not in older logs
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -188,7 +189,8 @@ class Monitor:
         self.cfg = config
         self.pc = config.policy
         rules = FastRules(getattr(config, "fast_sigma", None), getattr(config, "cusum_h", None),
-                          getattr(config, "cusum_k", 0.5))
+                          getattr(config, "cusum_k", 0.5), lr_hold=getattr(config, "lr_hold", None),
+                          lr_jump=getattr(config, "lr_jump", 1.05))
         self.detector = EDetector(config.signals, config.calibrators, config.threshold, config.burn_in,
                                   seed=config.seed, rules=rules)
         self.base = LossBaseline(self.pc.baseline_window, self.pc.min_baseline)
@@ -403,7 +405,7 @@ class Monitor:
         self.n_steps += 1
         self.last_step = inp.step
         loss = inp.loss if inp.loss is not None and math.isfinite(inp.loss) else None
-        out = self.detector.update(inp.step, {"loss": loss, **(inp.stats or {})})
+        out = self.detector.update(inp.step, {"loss": loss, **(inp.stats or {})}, inp.lr)
         self.log_stat = out.log_stat
         if out.alarm:
             self.n_alarms += 1

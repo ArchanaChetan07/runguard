@@ -485,6 +485,17 @@ class RunGuard:
         """Optional, after backward and before clipping: pre-clip per-tensor gradient norms."""
         self.stats.capture_grads()
 
+    def _current_lr(self) -> float | None:
+        """The first parameter group's learning rate, for the detector's LR-change hold; None when the
+        hold is off (then nothing new is logged) or the optimizer has no `lr`."""
+        if getattr(self.cfg, "lr_hold", None) is None:
+            return None
+        try:
+            lr = self.opt.param_groups[0]["lr"]
+            return float(lr.item() if hasattr(lr, "item") else lr)
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+            return None
+
     def step(self, loss, step: int | None = None, grad_norm=None) -> Decision:
         if self.closed:
             raise RuntimeError("RunGuard is closed")
@@ -559,7 +570,8 @@ class RunGuard:
 
         inp = StepInput(step, loss_in, stats_out, grad_finite=red["grad_nonfinite"] == 0,
                         state_finite=red["state_nonfinite"] == 0, integrity_checked=red["checked"] > 0,
-                        violations=violations, replica_checked=replica_checked, replica_mismatch=mismatch)
+                        violations=violations, replica_checked=replica_checked, replica_mismatch=mismatch,
+                        lr=self._current_lr())
         # feed the policy exactly what the audit log stores, so replay is bit-exact
         row = json.loads(canonical(inp.to_dict()))
         d = self.monitor.update(StepInput(**row))
