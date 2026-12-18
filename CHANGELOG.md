@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **LR-change hold** (`Config.lr_hold`, `lr_jump`; docs/detector_lr_hold.md). After the learning rate
+  moves by more than 5% in one step to a value no higher than the run's largest, detector alarms are held
+  for `lr_hold` steps while the statistics restart. A jump above every earlier value is not held, and
+  the excursion, non-finite and integrity triggers stay on. `small_run()` enables it with 200 steps;
+  the guard records `StepInput.lr` when it is on. On the drift runs, in-loop alarms fell from 60 to 35,
+  with detection on the 216 injected faults unchanged at 88%.
+- **`Config.default()` keeps the residual rules off** (docs/detector_default.md). They were tuned on
+  OLMo-1B steps 10k-250k (13.41 / 27.66) and scored once on held-out OLMo. False alarms rose 13x on
+  OLMo-7B and 23x on OLMo-1.7-7B, so they are not shipped there.
+
 ## v0.2.0 (2026-12-17)
 
 ### Detector: fast-path and CUSUM rules (docs/detector_v2.md)

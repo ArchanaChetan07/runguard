@@ -114,10 +114,8 @@ class Config:
         cals, src = load_calibration("olmo1b")
         specs = [SignalSpec("loss", True, 200, 2000)] + [
             SignalSpec(s, s != "curv", 100, 1000) for s in SIGNALS[1:]]
-        # the residual rules and the LR-change hold, tuned on OLMo-1B steps 10k-250k (the split the
-        # calibrators were fitted on) to the design target (results/detector-default/tuning.json,
-        # rounded up; docs/detector_default.md)
-        kw = {"fast_sigma": 13.41, "cusum_h": 27.66, "lr_hold": 200, **kw}
+        # The residual rules and the LR-change hold stay off here. Tuned on OLMo-1B steps 10k-250k they
+        # raised false alarms 13-23x on held-out OLMo-7B and OLMo-1.7-7B (docs/detector_default.md)
         return cls(signals=specs, calibrators=cals, calibration_source=src, **kw)
 
     @classmethod
