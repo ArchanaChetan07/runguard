@@ -316,12 +316,12 @@ def report(a):
     add("")
     add("Detector alarm events per 1000 monitored steps (95% CI), the drift runs' recorded learning rate:")
     add("")
-    add("| scenario | v1 | v2 | v3 | v3 alarms held (holds) | CUSUM | Page-Hinkley |")
+    add("| scenario | v1 | v2 | v3 | v3 holds started | CUSUM | Page-Hinkley |")
     add("|---|---|---|---|---|---|---|")
     tot = {t: 0 for t in tags}
     for sc, row in res["drift"].items():
         add(f"| `{sc}` | " + " | ".join(_r(row[t]["detector"]) for t in tags) +
-            f" | {row['v3']['held']} ({row['v3']['holds']}) | {_r(tb['drift_by_scenario'][sc]['cusum'])} | "
+            f" | {row['v3']['holds']} | {_r(tb['drift_by_scenario'][sc]['cusum'])} | "
             f"{_r(tb['drift_by_scenario'][sc]['page_hinkley'])} |")
         if sc != "clean":
             for t in tags:
@@ -374,8 +374,9 @@ def report(a):
     add("")
     add("| split (loss and gradient norm) | v1 | v2 | v3 |")
     add("|---|---|---|---|")
+    labels = {"calibration": "calibration seeds 0-1", "evaluation": "evaluation seed 2"}
     for split, row in res["clean"].items():
-        add(f"| {split} | " + " | ".join(_r(row[t]["detector"]) for t in tags) + " |")
+        add(f"| {labels[split]} | " + " | ".join(_r(row[t]["detector"]) for t in tags) + " |")
     R = res["six_signal"]["fa_log"]
     n = sum(1 for _ in R)
     add(f"| false-alarm study logs, all six signals ({n} runs) | " + " | ".join(

@@ -163,7 +163,6 @@ def test_rules_are_off_by_default_and_for_configs_from_old_logs():
     for k in ("fast_sigma", "cusum_h", "cusum_k", "lr_hold", "lr_jump"):
         old.pop(k)                                       # a config written before the rules existed
     assert Monitor(Config.from_dict(old)).detector.rules is None
-    assert Monitor(Config.default()).detector.rules is None
     rules = Monitor(Config.small_run()).detector.rules
     assert rules is not None and rules.fast_sigma == 14.40 and rules.cusum_h == 28.29
 
@@ -196,7 +195,8 @@ def test_lr_hold_is_off_by_default_and_for_old_configs():
     for k in ("fast_sigma", "cusum_h", "cusum_k", "lr_hold", "lr_jump"):
         old.pop(k)
     assert Monitor(Config.from_dict(old)).detector.rules is None
-    assert Config.default().lr_hold is None and Config.small_run().lr_hold == 200
+    assert Config.default().lr_hold == 200 and Config.small_run().lr_hold == 200
+    assert (Config.default().fast_sigma, Config.default().cusum_h) == (13.41, 27.66)
     row = StepInput(5, 1.0).to_dict()
     row.pop("lr")                                          # a telemetry row written before StepInput.lr
     assert StepInput(**row).lr is None

@@ -1,0 +1,5 @@
+OLMo-1B calibration split: {'file': 'spikewatch/data/processed/OLMo-1B.parquet', 'sha256': '2002fbdc6b60a0f90c47a6186232292804a65de264f36651ffeb5f276b885d20', 'positions': 253077, 'first_test_position': 253077, 'major_episodes': 8, 'minor_episodes': 1, 'monitored_steps': 242628, 'counted_steps': 239520} (3s)
+e-detector alone: 7 events (no hold), 7 with the hold; budgets {'matched': 7, 'target': 11} (64s)
+matched: {'fast_sigma': 37.875, 'cusum_h': 41.0, 'events': 7} (497s)
+target: {'fast_sigma': 13.40625, 'cusum_h': 27.65625, 'events': 11} (830s)
+wrote results\detector-default\tuning.json

@@ -1,0 +1,75 @@
+{
+ "split": {
+  "file": "spikewatch/data/processed/OLMo-1B.parquet",
+  "sha256": "2002fbdc6b60a0f90c47a6186232292804a65de264f36651ffeb5f276b885d20",
+  "positions": 253077,
+  "first_test_position": 253077,
+  "major_episodes": 8,
+  "minor_episodes": 1,
+  "monitored_steps": 242628,
+  "counted_steps": 239520
+ },
+ "e_detector_events": {
+  "no_hold": 7,
+  "hold": 7
+ },
+ "budgets": {
+  "matched": 7,
+  "target": 11
+ },
+ "lr_hold": 200,
+ "cusum_k": 0.5,
+ "points": {
+  "matched": {
+   "fast_sigma": 37.875,
+   "cusum_h": 41.0,
+   "events": 7
+  },
+  "target": {
+   "fast_sigma": 13.40625,
+   "cusum_h": 27.65625,
+   "events": 11
+  }
+ },
+ "count_calls": 53,
+ "spikewatch": "~/OneDrive/Desktop/VLLM/spikewatch",
+ "provenance": {
+  "source": {
+   "commit": "0223a9eab5c1e510cbcdb19995053b8f43de33b6",
+   "trees": {
+    "src": "e9746f571c5cda20c810cf86802c67bc9bd5dbbd",
+    "examples": "14784f5b6d185415c0dfdbd64a34e337856289c1",
+    "scripts": "11d75b58c8e0fc6c19033e07a231982f531572af",
+    "tests": "cdd41bab447ebd8d8c28803b3f050ef61291b514",
+    "pyproject.toml": "4308a840005468f8b3e31dd73db83ca4d9db2b6d"
+   },
+   "dirty": false,
+   "content_sha256": "84f1887bdd919565c299d99e9d69410e33b5037a43dbb44e96e0155c6cce13d1",
+   "describe": "v0.2.0-2-g0223a9e"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 16,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-18T06:09:52Z",
+  "finished_utc": "2026-12-18T06:23:46Z",
+  "command": [
+   "examples/tune_default.py",
+   "--spikewatch",
+   "~/OneDrive/Desktop/VLLM/spikewatch"
+  ]
+ }
+}
