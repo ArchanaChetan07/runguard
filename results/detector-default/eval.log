@@ -1,0 +1,7 @@
+OLMo-1B published: 18 false alarm events in 396539 steps; 0/0 spikes (38s)
+OLMo-1B rules: 54 false alarm events in 396539 steps; 0/0 spikes (73s)
+OLMo-7B published: 27 false alarm events in 555635 steps; 6/8 spikes (103s)
+OLMo-7B rules: 361 false alarm events in 555635 steps; 7/8 spikes (135s)
+OLMo-1.7-7B published: 27 false alarm events in 442607 steps; 46/63 spikes (162s)
+OLMo-1.7-7B rules: 630 false alarm events in 442607 steps; 62/63 spikes (187s)
+wrote results\detector-default\evaluation.json

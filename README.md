@@ -248,7 +248,14 @@ target. The rules are thresholds, not e-values: the theorem above does not cover
   restarts. That is as drift-sensitive as CUSUM. None of these became a would-be halt.
 - Gradient corruption (one-step spikes, bit flips, a sustained 10x) was caught in all 36 runs;
   optimizer-state corruption in all 24, by the integrity checks at delay 0.
-- `Config.default()` (OLMo-calibrated) keeps the rules off; logs written before them replay unchanged.
+- *LR-change hold* ([docs/detector_lr_hold.md](docs/detector_lr_hold.md)). After a scheduled-looking
+  learning-rate change (a decay, a restart: back to a level the run has used), `small_run()` holds
+  detector alarms for 200 steps. A jump above every earlier LR, as from a bad config, is not held. On
+  the drift runs, in-loop alarms fell from 60 to 35 (cosine restarts: 31 to 6). Detection on the 216
+  faults stayed at 88%. Data-mixture shifts and label-noise drift still alarm as before.
+- `Config.default()` (OLMo-calibrated) keeps the rules and the hold off. Tuned on OLMo-1B, they raised
+  false alarms 13 to 23 times on held-out OLMo-7B and OLMo-1.7-7B
+  ([docs/detector_default.md](docs/detector_default.md)). Logs written before the rules replay unchanged.
 
 *Not measured yet.* Rates at production step times and model sizes. The per-hour figures in the
 evaluation convert measured per-step rates.

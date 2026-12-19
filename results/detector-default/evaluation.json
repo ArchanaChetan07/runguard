@@ -1,0 +1,208 @@
+{
+ "config": {
+  "fast_sigma": 13.41,
+  "cusum_h": 27.66,
+  "lr_hold": 200
+ },
+ "series": {
+  "OLMo-1B": {
+   "file": "OLMo-1B.parquet",
+   "sha256": "2002fbdc6b60a0f90c47a6186232292804a65de264f36651ffeb5f276b885d20",
+   "held_out_from_position": 253077,
+   "counted_steps": 396539,
+   "major_episodes": 0,
+   "published": {
+    "false_alarm_events": {
+     "events": 18,
+     "steps": 396539,
+     "per_1k": 0.04539276086337031,
+     "per_1k_ci95": [
+      0.026902626930515098,
+      0.07174013216235474
+     ],
+     "per_1m": 45.39276086337031,
+     "per_1m_ci95": [
+      26.902626930515098,
+      71.74013216235474
+     ],
+     "per_hour": {
+      "0.1": 1.6341393910813313,
+      "1.0": 0.16341393910813312,
+      "10.0": 0.016341393910813313
+     }
+    },
+    "spikes_detected": 0,
+    "detection_rate": null
+   },
+   "rules": {
+    "false_alarm_events": {
+     "events": 54,
+     "steps": 396539,
+     "per_1k": 0.13617828259011094,
+     "per_1k_ci95": [
+      0.10230131707737386,
+      0.17768311917292046
+     ],
+     "per_1m": 136.17828259011094,
+     "per_1m_ci95": [
+      102.30131707737387,
+      177.68311917292044
+     ],
+     "per_hour": {
+      "0.1": 4.902418173243993,
+      "1.0": 0.49024181732439936,
+      "10.0": 0.049024181732439935
+     }
+    },
+    "spikes_detected": 0,
+    "detection_rate": null
+   }
+  },
+  "OLMo-7B": {
+   "file": "OLMo-7B.parquet",
+   "sha256": "3bfe900dce37117ec63be4ce175bdceb5907cae948116e09dc0e2368c45fc516",
+   "held_out_from_position": 0,
+   "counted_steps": 555635,
+   "major_episodes": 8,
+   "published": {
+    "false_alarm_events": {
+     "events": 27,
+     "steps": 555635,
+     "per_1k": 0.04859305119367931,
+     "per_1k_ci95": [
+      0.0320231269300256,
+      0.07070033825292167
+     ],
+     "per_1m": 48.5930511936793,
+     "per_1m_ci95": [
+      32.0231269300256,
+      70.70033825292167
+     ],
+     "per_hour": {
+      "0.1": 1.749349842972455,
+      "1.0": 0.1749349842972455,
+      "10.0": 0.01749349842972455
+     }
+    },
+    "spikes_detected": 6,
+    "detection_rate": 0.75
+   },
+   "rules": {
+    "false_alarm_events": {
+     "events": 361,
+     "steps": 555635,
+     "per_1k": 0.6497070918858603,
+     "per_1k_ci95": [
+      0.5844064790772183,
+      0.72030881705086
+     ],
+     "per_1m": 649.7070918858603,
+     "per_1m_ci95": [
+      584.4064790772184,
+      720.3088170508601
+     ],
+     "per_hour": {
+      "0.1": 23.389455307890973,
+      "1.0": 2.338945530789097,
+      "10.0": 0.23389455307890972
+     }
+    },
+    "spikes_detected": 7,
+    "detection_rate": 0.875
+   }
+  },
+  "OLMo-1.7-7B": {
+   "file": "OLMo-1.7-7B.parquet",
+   "sha256": "2f4891dab7c2ce69ae0d6ab4a47afc4226daea6de339ff76b03a9275d0c4ec8c",
+   "held_out_from_position": 0,
+   "counted_steps": 442607,
+   "major_episodes": 63,
+   "published": {
+    "false_alarm_events": {
+     "events": 27,
+     "steps": 442607,
+     "per_1k": 0.06100219833848086,
+     "per_1k_ci95": [
+      0.04020083309067586,
+      0.08875499584317947
+     ],
+     "per_1m": 61.002198338480866,
+     "per_1m_ci95": [
+      40.200833090675864,
+      88.75499584317947
+     ],
+     "per_hour": {
+      "0.1": 2.196079140185311,
+      "1.0": 0.2196079140185311,
+      "10.0": 0.02196079140185311
+     }
+    },
+    "spikes_detected": 46,
+    "detection_rate": 0.7301587301587301
+   },
+   "rules": {
+    "false_alarm_events": {
+     "events": 630,
+     "steps": 442607,
+     "per_1k": 1.4233846278978868,
+     "per_1k_ci95": [
+      1.3143921992869725,
+      1.539003980849663
+     ],
+     "per_1m": 1423.3846278978867,
+     "per_1m_ci95": [
+      1314.3921992869725,
+      1539.0039808496629
+     ],
+     "per_hour": {
+      "0.1": 51.241846604323925,
+      "1.0": 5.124184660432393,
+      "10.0": 0.5124184660432393
+     }
+    },
+    "spikes_detected": 62,
+    "detection_rate": 0.9841269841269841
+   }
+  }
+ },
+ "spikewatch": "~/OneDrive/Desktop/VLLM/spikewatch",
+ "provenance": {
+  "source": {
+   "commit": "e3e1797b69154a40149c238578f3cb71bca518d6",
+   "trees": {
+    "src": "80877b109150ffef31ad7b65f38eb9e1223bcecc",
+    "examples": "d6bb8916008c4ae17c8c01ca94f27d61a09be95a",
+    "scripts": "11d75b58c8e0fc6c19033e07a231982f531572af",
+    "tests": "768e61bb38eb3ac470e564bc1e43fdb906c4148c",
+    "pyproject.toml": "4308a840005468f8b3e31dd73db83ca4d9db2b6d"
+   },
+   "dirty": false,
+   "content_sha256": "94e6fdea9d3bf2f27f68ace62ffa3c407d3f48dfdc4f77444151d95822f73b3c",
+   "describe": "v0.2.0-3-ge3e1797"
+  },
+  "environment": {
+   "python": "3.11.5",
+   "os": "Windows-10-10.0.26300-SP0",
+   "machine": "AMD64",
+   "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+   "cpu_count": 24,
+   "torch": "2.6.0+cu124",
+   "numpy": "1.26.4",
+   "torch_cuda": "12.4",
+   "cudnn": 90100,
+   "torch_threads": 16,
+   "deterministic_algorithms": false,
+   "gpus": [
+    "NVIDIA T1000 8GB"
+   ],
+   "gpu_driver": "596.51"
+  },
+  "started_utc": "2026-12-18T06:24:38Z",
+  "finished_utc": "2026-12-18T06:27:48Z",
+  "command": [
+   "examples/eval_default.py",
+   "--spikewatch",
+   "~/OneDrive/Desktop/VLLM/spikewatch"
+  ]
+ }
+}
