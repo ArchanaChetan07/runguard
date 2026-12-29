@@ -4,11 +4,12 @@ against a stand-in engine."""
 
 import copy
 import math
+from unittest.mock import Mock
 
 import pytest
 import torch
 
-from runguard import Config, RunGuard
+from runguard import CheckpointError, Config, RunGuard
 from runguard.audit import read, replay
 from runguard.guard import RestoreError
 from runguard.integrations.deepspeed import DeepSpeedGuard, base_optimizer
@@ -213,6 +214,49 @@ def test_deepspeed_wrapper_boundaries_overflow_and_checkpoints(tmp_path):
     assert "restore refused" in [r for r in read(tmp_path / "a.jsonl") if r["kind"] == "checkpoint_rejected"][-1][
         "data"]["why"]
     g3.close(report=False)
+
+
+def test_deepspeed_load_rechecks_recovery_plan_before_calling_engine(tmp_path):
+    model, base, _ = setup()
+    engine = FakeEngine(model, base, accum=1)
+    cfg = Config.small_run(mode="enforce", liveness=False)
+    audit = tmp_path / "audit.jsonl"
+    save_dir = tmp_path / "checkpoints"
+    checkpoint = save_dir / "global_step1" / "model.pt"
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"original checkpoint")
+    guard = DeepSpeedGuard(engine, cfg, audit_path=audit)
+    loss = model(torch.zeros(1, 16)).square().mean()
+    engine.backward(loss)
+    engine.step()
+    guard.step(loss)
+    guard.save_checkpoint(str(save_dir), data_state={"offset": 1})
+    guard.close(report=False)
+
+    model, base, _ = setup(seed=3)
+    restarted_engine = FakeEngine(model, base, accum=1)
+    restarted_engine.saved = engine.saved
+    restarted_engine.load_checkpoint = Mock(wraps=restarted_engine.load_checkpoint)
+    restarted = DeepSpeedGuard(restarted_engine, cfg, audit_path=audit)
+    plan = restarted.resume_plan()
+    assert plan["ok"]
+    reposition = Mock()
+    restarted.load_checkpoint(plan=plan, reposition=reposition)
+    reposition.assert_called_once_with({"offset": 1})
+    restarted_engine.load_checkpoint.assert_called_once_with(str(save_dir), tag="global_step1")
+    restarted.close(report=False)
+
+    restarted_engine.load_checkpoint.reset_mock()
+    retry = DeepSpeedGuard(restarted_engine, cfg, audit_path=audit)
+    plan = retry.resume_plan()
+    assert plan["ok"]
+    checkpoint.write_bytes(b"changed checkpoint")
+    with pytest.raises(CheckpointError, match="changed since they were saved"):
+        retry.load_checkpoint(plan=plan)
+    with pytest.raises(CheckpointError, match="no usable checkpoint"):
+        retry.load_checkpoint(str(save_dir), tag="global_step1")
+    restarted_engine.load_checkpoint.assert_not_called()
+    retry.close(report=False)
 
 
 def test_sharded_checkpoint_saved_by_another_rank_still_verifies(tmp_path):

@@ -8,14 +8,14 @@
         engine.step()
         d = guard.step(loss)             # None between accumulation boundaries
         if d is not None and d.halt:
-            ...                          # d.rollback_to["path"] -> guard.load_checkpoint(...)
+            ...                          # guard.load_checkpoint(plan=guard.plan_recovery())
         if engine.global_steps % 1000 == 0 and guard.at_boundary:
             guard.save_checkpoint(save_dir, data_state=loader_state)   # + every rank's RNG and data position
     guard.close()
 
 Recovering (every rank): `plan = guard.plan_recovery()` checks the target's
-files against the hash taken at save time; `guard.load_checkpoint(save_dir,
-tag)` loads through DeepSpeed, restores this rank's RNG, verifies model /
+files against the hash taken at save time; `guard.load_checkpoint(plan=plan)`
+rechecks the target and loads through DeepSpeed, restores this rank's RNG, verifies model /
 optimizer partition / scheduler digests, and leaves this rank's data position
 in `guard.data_state`.
 
@@ -39,7 +39,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import Config
-from ..guard import RestoreError, RunGuard, restore_problems
+from ..guard import CheckpointError, RestoreError, RunGuard, _same_path, restore_problems
 from ..policy import Decision
 from ..state import capture_rng, digest, restore_rng, to_cpu
 
@@ -141,8 +141,12 @@ class DeepSpeedGuard:
     def plan_recovery(self) -> dict:
         return self.guard.plan_recovery()
 
-    def load_checkpoint(self, load_dir, tag=None, restore_monitor: bool | None = None, expect_identical: bool = True,
-                        reposition=None, strict: bool | None = None, **kw):
+    def resume_plan(self) -> dict:
+        return self.guard.resume_plan()
+
+    def load_checkpoint(self, load_dir=None, tag=None, restore_monitor: bool | None = None,
+                        expect_identical: bool = True, reposition=None, strict: bool | None = None, *,
+                        plan: dict | None = None, **kw):
         """Load through DeepSpeed (every rank), restore this rank's RNG, verify
         the loaded model / optimizer partition / scheduler / RNG / data position
         against their saved digests and the optimizer fingerprint, close the
@@ -154,6 +158,10 @@ class DeepSpeedGuard:
         in `self.incomplete`. `restore_monitor` (default: only in a fresh
         process) also restores RunGuard's detector / policy state.
 
+        Pass `plan` from `plan_recovery()` or `resume_plan()` to load its exact
+        target after rechecking the files. When complete recovery targets are
+        required, a legacy path/tag call must match the current recovery target.
+
         Strict (default in enforce mode, as `RunGuard.restore`): a component not
         brought back as saved, or an optimizer partition that does not match its
         fingerprint, on any rank, rejects the checkpoint, keeps the incident open and
@@ -162,8 +170,46 @@ class DeepSpeedGuard:
         checkpoint (`plan_recovery()` names it) or stop."""
         e = self.engine
         g = self.guard
-        path, client_state = e.load_checkpoint(load_dir, tag=tag, **kw)
-        if path is None:
+        if plan is not None and (load_dir is not None or tag is not None):
+            raise ValueError("pass either plan or load_dir/tag")
+        if plan is None and g.monitor.strict_targets:
+            plan = g.plan_recovery() if g.monitor.n_steps else g.resume_plan()
+        target = None
+        if plan is not None:
+            target = plan.get("target")
+            if not plan.get("ok") or plan.get("action") == "stop" or target is None:
+                raise CheckpointError(plan.get("reason") or "no usable checkpoint in the recovery plan")
+            path = Path(target["path"])
+            if load_dir is not None and (not _same_path(load_dir, path.parent) or
+                                         (tag is not None and tag != path.name)):
+                raise CheckpointError(f"requested checkpoint differs from the recovery target {path}")
+            if g.monitor.strict_targets and (target.get("complete") is not True or
+                                              not (target.get("file") or {}).get("sha256")):
+                raise CheckpointError("enforce mode requires a complete checkpoint with hashed files")
+            preflight = g._preflight(target)
+            if not preflight["ok"]:
+                g._reject(target["step"], target["path"], preflight["why"])
+                raise CheckpointError(preflight["why"])
+            load_dir, tag = str(path.parent), path.name
+        elif load_dir is None:
+            raise ValueError("pass a recovery plan or a DeepSpeed checkpoint directory")
+
+        path, client_state, load_problem = None, None, []
+        try:
+            path, client_state = e.load_checkpoint(load_dir, tag=tag, **kw)
+            if path is None and target is not None:
+                load_problem = ["DeepSpeed did not load the recovery target"]
+        except Exception as exc:  # noqa: BLE001 - agree on errors that DeepSpeed returns to the caller
+            if target is None:
+                raise
+            load_problem = [f"DeepSpeed load raised {type(exc).__name__}: {exc}"]
+        if target is not None:
+            problems = g._agree(load_problem)
+            if problems:
+                why = "load refused: " + "; ".join(problems)
+                g._reject(target["step"], target["path"], why)
+                raise CheckpointError(why)
+        elif path is None:
             return path, client_state
         tag = tag if tag is not None else Path(path).name
         cs = client_state or {}
@@ -180,7 +226,6 @@ class DeepSpeedGuard:
                     g._reject(rec.get("step", e.global_steps), rec.get("path", str(Path(load_dir) / str(tag))),
                               "restore refused after loading: " + "; ".join(probs))
                     raise RestoreError(probs, None, loaded=True)
-            g.load_state_dict(sd, require_logged=strict)
         saved = ((sd or {}).get("checkpoint") or {}).get("components") or {}
         now = self._digests()
         comps = {}
@@ -201,23 +246,32 @@ class DeepSpeedGuard:
             return "match" if digest(obj) == mine else "MISMATCH: differs from what was saved"
 
         self.data_state = None
+        callback_failures = []
         same_world = cs.get("runguard_world_size", g.world) == g.world
         if cs.get("runguard_data") and same_world and cs["runguard_data"][g.rank] is not None:
             self.data_state = to_cpu(cs["runguard_data"][g.rank])
-            if reposition is not None:
-                reposition(self.data_state)      # before the RNG: repositioning may draw from it
             comps["data"] = check("data", self.data_state) + (
                 " (repositioned)" if reposition is not None else " (returned in guard.data_state)")
+            if reposition is not None:
+                try:
+                    reposition(self.data_state)  # before the RNG: repositioning may draw from it
+                except Exception as exc:  # noqa: BLE001 - report through the post-restore agreement
+                    comps["data"] = f"NOT restored: reposition raised {type(exc).__name__}: {exc}"
+                    callback_failures.append("data")
         elif not same_world:
             comps["data"] = f"NOT restored: saved for {cs.get('runguard_world_size')} ranks, running on {g.world}"
         else:
             comps["data"] = "NOT SAVED: the data position after the restore is not the original one"
         if cs.get("runguard_rng") and same_world:
             st = to_cpu(cs["runguard_rng"][g.rank])
-            probs = restore_rng(st)
-            base = check("rng", st)
-            comps["rng"] = (f"PARTIAL ({base}): {'; '.join(probs)}" if probs and expect_identical else
-                            base + (f" ({'; '.join(probs)}; accepted: expect_identical=False)" if probs else ""))
+            try:
+                probs = restore_rng(st)
+                base = check("rng", st)
+                comps["rng"] = (f"PARTIAL ({base}): {'; '.join(probs)}" if probs and expect_identical else
+                                base + (f" ({'; '.join(probs)}; accepted: expect_identical=False)" if probs else ""))
+            except Exception as exc:  # noqa: BLE001 - report through the post-restore agreement
+                comps["rng"] = f"NOT restored: restore_rng raised {type(exc).__name__}: {exc}"
+                callback_failures.append("rng")
         elif not same_world:
             comps["rng"] = f"NOT restored: saved for {cs.get('runguard_world_size')} ranks, running on {g.world}"
         else:
@@ -226,13 +280,16 @@ class DeepSpeedGuard:
         rec = (sd or {}).get("checkpoint") or {}
         fp_check = g._fingerprint_check(rec, g._saved_fingerprint(sd or {}, rec))
         where = str(Path(load_dir) / str(tag))
-        if strict:
-            probs = g._agree([f"{k}: {comps[k]}" for k in self.incomplete] +
-                             ([] if fp_check.startswith("loaded state matches") else [f"fingerprint: {fp_check}"]))
-            if probs:
-                g._reject(rec.get("step", e.global_steps), rec.get("path", where),
-                          "restore refused after loading: " + "; ".join(probs))
-                raise RestoreError(probs, comps, loaded=True)
+        problems = [f"{k}: {comps[k]}" for k in (self.incomplete if strict else callback_failures)]
+        if strict and not fp_check.startswith("loaded state matches"):
+            problems.append(f"fingerprint: {fp_check}")
+        agreed = g._agree(problems)
+        if agreed:
+            g._reject(rec.get("step", e.global_steps), rec.get("path", where),
+                      "restore refused after loading: " + "; ".join(agreed))
+            raise RestoreError(agreed, comps, loaded=True)
+        if restore_monitor and sd is not None:
+            g.load_state_dict(sd, require_logged=strict)
         g.on_resume(e.global_steps, where, expect_identical=expect_identical, components=comps, _check=fp_check)
         self._last_global = e.global_steps
         self._losses = []

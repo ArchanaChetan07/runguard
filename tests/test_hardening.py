@@ -2,12 +2,16 @@
 RunGuard-state allowlist, audit anchors, replica checksums, integrity levels by optimizer,
 recovery targets in enforce mode, and handing a restart to an external supervisor."""
 
+import ast
 import hashlib
 import json
 import os
 import pickle
 import subprocess
 import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import torch
@@ -298,6 +302,68 @@ def test_a_crash_without_a_decision_resumes_from_the_latest_checkpoint(tmp_path)
     r.guard.close(report=False)
     plan = Run(tmp_path).guard.resume_plan()
     assert plan["ok"] and plan["target"]["step"] == 400 and plan["pending"] is None and plan["action"] == "resume"
+
+
+@pytest.mark.parametrize("legacy_log", [False, True])
+def test_restart_excludes_checkpoint_saved_during_a_closed_incident(tmp_path, monkeypatch, legacy_log):
+    r = Run(tmp_path)
+    r.train(0, 200)
+    step = r.guard.step
+    with monkeypatch.context() as m:
+        m.setattr(r.guard, "step", lambda loss, i: step(loss + 100, i))
+        assert r.train(200, 201)[0].action == "watch"
+    inc = r.guard.monitor.open.id
+    r.train(201, 295)
+    assert r.guard.monitor.open is None
+    assert r.guard.monitor.rollback_target(200)["step"] == 100
+    r.guard.close(report=False)
+
+    log = tmp_path / "a.jsonl"
+    records = read(log)
+    record = next(row["data"]["record"] for row in records if row["kind"] == "checkpoint" and row["step"] == 200)
+    assert record["during_incident"] == inc
+    if legacy_log:
+        del record["during_incident"]
+        for i, row in enumerate(records):
+            if i:
+                row["prev"] = records[i - 1]["hash"]
+            row["hash"] = record_hash(row)
+        log.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+    restarted = Run(tmp_path)
+    assert restarted.guard.resume_plan()["target"]["step"] == 100
+    restarted.guard.close(report=False)
+    assert verify(log).ok and replay(read(log)).ok
+
+
+def test_readme_pytorch_loop_retries_restore_before_another_optimizer_step():
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    section = readme.split("## Quick start (PyTorch)", 1)[1]
+    snippet = section.split("```python\n", 1)[1].split("```", 1)[0]
+    loop = next(node for node in ast.parse(snippet).body if isinstance(node, ast.While))
+    guard = Mock()
+    guard.step.side_effect = [SimpleNamespace(halt=True, action="rollback", reason="divergence"),
+                              SimpleNamespace(halt=False)]
+    guard.plan_recovery.side_effect = [
+        {"ok": True, "action": "rollback", "target": {"step": 1}},
+        {"ok": True, "action": "rollback", "target": {"step": 0}},
+    ]
+    events = []
+
+    def restore(*args, **kwargs):
+        events.append("restore")
+        if events.count("restore") == 1:
+            raise RestoreError(["data reposition failed"], loaded=True)
+
+    guard.restore.side_effect = restore
+    optimizer = Mock()
+    optimizer.step.side_effect = lambda: events.append("optimizer")
+    batches = Mock()
+    batches.__next__ = Mock()
+    env = {"step": 1, "total_steps": 2, "guard": guard, "optimizer": optimizer, "batches": batches,
+           "model": Mock(), "torch": Mock(), "scheduler": Mock(), "scaler": None,
+           "CheckpointError": CheckpointError, "RestoreError": RestoreError}
+    exec(compile(ast.Module(body=[loop], type_ignores=[]), "README.md", "exec"), env)
+    assert events == ["optimizer", "restore", "restore", "optimizer"]
 
 
 # -- audit anchors ---------------------------------------------------------------------------

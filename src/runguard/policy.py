@@ -214,15 +214,17 @@ class Monitor:
         self.finished_checks: list = []           # rollback checks completed, not yet logged by the guard
 
     # -- checkpoints -----------------------------------------------------------
-    def checkpoint(self, rec: dict) -> None:
+    def checkpoint(self, rec: dict) -> dict:
         """rec: {step, path, sha256, verified, ...}; verified = the saved state
-        equals the last checked, violation-free optimizer state."""
+        equals the last checked, violation-free optimizer state.
+        Returns the registered record, including its incident marker."""
         rec = dict(rec)
-        rec["during_incident"] = self.open.id if self.open is not None else None
+        rec.setdefault("during_incident", self.open.id if self.open is not None else None)
         self.checkpoints.append(rec)
         key = (rec["step"], rec["path"])
         self.followups[key] = []
         self._collecting.append(key)
+        return rec
 
     def _find(self, step, path) -> dict | None:
         return next((c for c in reversed(self.checkpoints) if c["step"] == step and c["path"] == path), None)
