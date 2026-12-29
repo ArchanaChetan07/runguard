@@ -95,16 +95,18 @@ while step < total_steps:
     if d.halt:                                                   # only in enforce mode: rollback / restart / stop
         if d.action == "restart":                                # suspect hardware: replace the node
             guard.exit_for_restart()                             # exit 75; your supervisor restarts the job
-        plan = guard.plan_recovery()                             # re-hashes the target before anything is loaded
-        if d.action == "stop" or not plan["ok"]:
-            raise SystemExit(d.reason)                           # an operator decides
-        try:
-            payload = guard.load_checkpoint(plan)                # loads the bytes it checked; tensors only
-            r = guard.restore(payload, scheduler=scheduler, scaler=scaler,   # strict in enforce mode
-                              reposition=batches.load_state_dict)            # data first, then the RNG
-        except (CheckpointError, RestoreError):
-            continue                                             # rejected and logged; the next plan_recovery()
-                                                                 # names an earlier checkpoint, or stops
+        if d.action == "stop":
+            raise SystemExit(d.reason)
+        while True:                                              # stay in recovery until a restore succeeds
+            plan = guard.plan_recovery()
+            if not plan["ok"] or plan["action"] == "stop":
+                raise SystemExit(plan["reason"] or d.reason)
+            try:
+                guard.restore(guard.load_checkpoint(plan), scheduler=scheduler, scaler=scaler,
+                              reposition=batches.load_state_dict)
+            except (CheckpointError, RestoreError):
+                continue                                         # try an earlier checkpoint
+            break
         step = plan["target"]["step"] + 1
         continue
     if step % 1000 == 0:
@@ -119,11 +121,16 @@ After a restart (from `exit_for_restart()`, a crash or a preemption), the new pr
 `RunGuard` on the same `audit_path` and resumes before training:
 
 ```python
-plan = guard.resume_plan()          # from the audit log: the recovery the last process decided, else
-if not plan["ok"]:                  # the newest usable checkpoint; files re-hashed first
-    raise SystemExit(plan["reason"])
-r = guard.restore(guard.load_checkpoint(plan), scheduler=scheduler, scaler=scaler,
-                  reposition=batches.load_state_dict)
+while True:
+    plan = guard.resume_plan()      # pending recovery or newest usable checkpoint, from the audit log
+    if not plan["ok"]:
+        raise SystemExit(plan["reason"])
+    try:
+        guard.restore(guard.load_checkpoint(plan), scheduler=scheduler, scaler=scaler,
+                      reposition=batches.load_state_dict)
+    except (CheckpointError, RestoreError):
+        continue
+    break
 step = plan["target"]["step"] + 1
 ```
 
@@ -136,17 +143,29 @@ checkpoints you save yourself, which RunGuard then marks as of unknown completen
 ## Quick start (DeepSpeed)
 
 ```python
+from runguard import CheckpointError, Config, RestoreError
 from runguard.integrations.deepspeed import DeepSpeedGuard
 
 guard = DeepSpeedGuard(engine, Config.default(mode="enforce"), audit_path="runs/exp1/runguard.jsonl")
-for batch in loader:
+while engine.global_steps < total_steps:
+    batch = next(loader)                      # a stateful batch iterator
     loss = engine(batch); engine.backward(loss); engine.step()
     d = guard.step(loss)                       # None between gradient-accumulation boundaries
     if d is not None and d.halt:
-        plan = guard.plan_recovery()
-        guard.load_checkpoint(save_dir, tag=Path(plan["target"]["path"]).name,
-                              reposition=loader.load_state_dict)   # data first, then the RNG; strict:
-                                                                   # RestoreError if anything differs
+        if d.action == "restart":
+            guard.guard.exit_for_restart()
+        if d.action == "stop":
+            raise SystemExit(d.reason)
+        while True:
+            plan = guard.plan_recovery()
+            if not plan["ok"] or plan["action"] == "stop":
+                raise SystemExit(plan["reason"] or d.reason)
+            try:
+                guard.load_checkpoint(plan=plan, reposition=loader.load_state_dict)
+            except (CheckpointError, RestoreError):
+                continue
+            break
+        continue
     if guard.at_boundary and engine.global_steps % 1000 == 0:
         guard.save_checkpoint(save_dir, data_state=loader.state_dict())
 ```
@@ -159,8 +178,10 @@ global gradient norm is used; a step skipped on fp16 overflow is recorded as non
 model, optimizer partition, scheduler, RNG and data position against those digests on every rank
 and lists what did not come back as saved in `guard.incomplete`. In enforce mode it is strict: any
 difference, on any rank, rejects the checkpoint and raises `RestoreError` on every rank. DeepSpeed
-loads before anything can be checked, so the in-memory state is then partly overwritten: load the
-next target (`plan_recovery()`) or stop.
+loads the directory after checking its file hash and verifies restored components afterward. If
+component verification fails, the in-memory state may be partially overwritten. Stay in the
+recovery loop until an earlier checkpoint restores successfully, or stop. After a supervisor
+restart, use `guard.resume_plan()` to select the target from the audit log.
 
 ## With TorchFT (optional, Linux)
 

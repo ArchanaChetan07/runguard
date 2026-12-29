@@ -8,7 +8,9 @@ import json
 import os
 import socket
 import sys
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import torch
@@ -37,7 +39,8 @@ def _hard_kill():
 def _job(rank, world, port, out):
     from runguard import Config, RunGuard
     os.environ.setdefault("USE_LIBUV", "0")
-    dist.init_process_group("gloo", init_method=f"tcp://127.0.0.1:{port}", rank=rank, world_size=world)
+    dist.init_process_group("gloo", init_method=f"tcp://127.0.0.1:{port}", rank=rank, world_size=world,
+                            timeout=timedelta(seconds=20))
     torch.manual_seed(0)
     model = torch.nn.Sequential(torch.nn.Linear(16, 64), torch.nn.Tanh(), torch.nn.Linear(64, 1))
     ddp = torch.nn.parallel.DistributedDataParallel(model)
@@ -136,6 +139,56 @@ def test_a_restart_on_another_world_size_is_refused_before_anything_is_loaded(tm
     assert verify(log).ok and replay(read(log)).ok
 
 
+def _resume_with_local_failures(rank, world, port, out):
+    from runguard import CheckpointError, RestoreError
+
+    _, _, _, guard = _job(rank, world, port, out)
+    plan = guard.resume_plan()
+    assert plan["target"]["step"] == 30
+    read_bytes = Path.read_bytes
+
+    def read_checkpoint(path):
+        if rank == 1 and path.name == "ckpt30.pt":
+            raise PermissionError("checkpoint inaccessible on rank 1")
+        return read_bytes(path)
+
+    with patch.object(Path, "read_bytes", read_checkpoint):
+        with pytest.raises(CheckpointError, match="rank 1: PermissionError"):
+            guard.load_checkpoint(plan)
+
+    plan = guard.resume_plan()
+    assert plan["target"]["step"] == 20
+    gen = torch.Generator()
+
+    def reposition(state):
+        gen.set_state(state["gen"])
+        if rank == 1:
+            raise RuntimeError("iterator could not resume")
+
+    with pytest.raises(RestoreError, match="rank 1: data: NOT restored") as err:
+        guard.restore(guard.load_checkpoint(plan), reposition=reposition)
+    assert err.value.loaded
+
+    plan = guard.resume_plan()
+    assert plan["target"]["step"] == 10
+    assert guard.restore(guard.load_checkpoint(plan), reposition=lambda state: gen.set_state(state["gen"]))["verified"]
+    guard.close(report=False)
+    dist.barrier()
+    dist.destroy_process_group()
+
+
+@pytest.mark.skipif(not dist.is_gloo_available(), reason="gloo unavailable")
+def test_ranks_agree_on_local_load_and_reposition_failures_then_fall_back(tmp_path):
+    from runguard.audit import read, verify
+
+    saves = {10: "ckpt10.pt", 20: "ckpt20.pt", 30: "ckpt30.pt"}
+    mp.spawn(_train, args=(2, _free_port(), str(tmp_path), saves, None), nprocs=2, join=True)
+    mp.spawn(_resume_with_local_failures, args=(2, _free_port(), str(tmp_path)), nprocs=2, join=True)
+    log = tmp_path / "audit.jsonl"
+    assert verify(log).ok
+    assert [r["step"] for r in read(log) if r["kind"] == "checkpoint_rejected"] == [30, 20]
+
+
 # -- fixes for what the restart scenarios found -------------------------------------------
 
 def test_a_failed_step_that_updated_half_the_state_is_caught_at_the_next_step(tmp_path):
@@ -196,7 +249,6 @@ def test_rollback_reference_ends_where_the_state_was_last_known_good():
 
 
 def _hang_worker(rank, world, port, out):
-    from datetime import timedelta
     from runguard import Config, RunGuard
     os.environ.update({"MASTER_ADDR": "127.0.0.1", "MASTER_PORT": str(port), "USE_LIBUV": "0"})
     dist.init_process_group("gloo", rank=rank, world_size=world, timeout=timedelta(seconds=6))

@@ -627,7 +627,7 @@ class RunGuard:
         self._fps[(int(step), str(path))] = fp
         while len(self._fps) > 5:
             self._fps.pop(next(iter(self._fps)))
-        self.monitor.checkpoint(rec)
+        rec = dict(self.monitor.checkpoint(rec))
         by_rank = [r["fingerprint"] for r in allr] if self.sharded else None
         state = self.state_dict(rec, fp, by_rank)
         hashes = self._gather_obj(state["monitor_sha256"])
@@ -705,14 +705,19 @@ class RunGuard:
             notes, ok, why = [], True, ""
             f = tgt.get("file")
             if f is not None:
-                now = hash_path(tgt["path"])
-                if not now["exists"]:
-                    ok, why = False, "checkpoint file(s) not found"
-                elif now["sha256"] != f["sha256"]:
-                    ok, why = False, (f"checkpoint file(s) changed since they were saved (sha256 {now['sha256'][:12]} "
-                                      f"!= {f['sha256'][:12]}, {now['bytes']} vs {f['bytes']} bytes)")
+                try:
+                    now = hash_path(tgt["path"])
+                except OSError as e:
+                    ok, why = False, f"cannot read checkpoint: {type(e).__name__}: {e}"
                 else:
-                    notes.append(f"file sha256 matches ({f['files']} file(s), {f['bytes']} bytes)")
+                    if not now["exists"]:
+                        ok, why = False, "checkpoint file(s) not found"
+                    elif now["sha256"] != f["sha256"]:
+                        ok, why = False, (f"checkpoint file(s) changed since they were saved "
+                                          f"(sha256 {now['sha256'][:12]} != {f['sha256'][:12]}, "
+                                          f"{now['bytes']} vs {f['bytes']} bytes)")
+                    else:
+                        notes.append(f"file sha256 matches ({f['files']} file(s), {f['bytes']} bytes)")
             elif not os.path.exists(tgt["path"]):
                 ok, why = False, "checkpoint file(s) not found"
             else:
@@ -808,10 +813,16 @@ class RunGuard:
         ckpts, snaps, incidents, resolved = [], {}, {}, set()
         find = lambda s, pth: next((c for c in reversed(ckpts) if c["step"] == s and _same_path(c["path"], pth)),  # noqa: E731
                                    None)
+        active_incident = None
         for r in read(self.audit_path):
             k, d = r["kind"], r["data"]
-            if k == "checkpoint":
-                ckpts.append(dict(d["record"]))
+            if k == "header":
+                active_incident = None
+            elif k == "checkpoint":
+                record = dict(d["record"])
+                # Older logs omitted the marker even though the live policy set it.
+                record.setdefault("during_incident", active_incident)
+                ckpts.append(record)
                 snaps[(d["record"]["step"], str(d["record"]["path"]))] = list(ckpts)
             elif k == "checkpoint_file" and find(d["checkpoint_step"], d["path"]) is not None:
                 find(d["checkpoint_step"], d["path"])["file"] = d["file"]
@@ -819,13 +830,20 @@ class RunGuard:
                 find(d["checkpoint_step"], d["path"])["rejected"] = d["why"]
             elif k == "incident":
                 incidents[d["id"]] = d
+                if d["status"] in ("open", "action_required"):
+                    active_incident = d["id"]
+                elif active_incident == d["id"]:
+                    active_incident = None
             elif k == "restore":          # the monitor as it was when that checkpoint was saved
                 ckpts = list(snaps.get((d["checkpoint_step"], str(d["checkpoint_path"])), ckpts))
             elif k == "resume":           # later checkpoints belong to the abandoned trajectory
+                active_incident = None
                 resolved.update(d.get("resolves", []))
                 ckpts = [c for c in ckpts if c["step"] <= r["step"]]
             elif k == "heal":             # a verified heal resolves a restart; checkpoints stay
                 resolved.update(d.get("resolves", []))
+                if active_incident in d.get("resolves", []):
+                    active_incident = None
         pending = max((i for i in incidents.values() if i["status"] == "action_required" and i["id"] not in resolved
                        and i["action"] in ("rollback", "restart", "stop")), key=lambda i: i["id"], default=None)
         before = math.inf
@@ -881,12 +899,16 @@ class RunGuard:
                                       "saving), so its contents cannot be checked")
             obj = _torch_load_weights_only(data, map_location) if weights_only else \
                 torch.load(io.BytesIO(data), map_location=map_location, weights_only=False)
+            if not isinstance(obj, dict):
+                raise CheckpointError("expected a RunGuard checkpoint dictionary")
             del data
         except CheckpointError as e:
             err = str(e)
-        errs = [e for e in self._gather_obj(err) if e]
+        except Exception as e:  # noqa: BLE001 - I/O and deserialization can fail on just one rank
+            err = f"{type(e).__name__}: {e}"
+        errs = self._agree([err] if err is not None else [])
         if errs:
-            why = "load refused: " + "; ".join(sorted(set(errs)))
+            why = "load refused: " + "; ".join(errs)
             self._reject(tgt["step"], tgt["path"], why)
             raise CheckpointError(why)
         return obj
@@ -1000,7 +1022,7 @@ class RunGuard:
             mine = ds[self.rank if len(ds) == self.world else 0]
             return "match" if digest(obj) == mine else "MISMATCH: differs from what was saved"
 
-        out = {}
+        out, callback_failures = {}, []
         for name, obj in objs.items():
             if name not in payload:
                 out[name] = "not saved" if obj is None else "NOT SAVED: the run has one, the checkpoint does not"
@@ -1017,10 +1039,14 @@ class RunGuard:
         if "data" in payload:
             if same_world:
                 data_state = to_cpu(payload["data"][self.rank])
-                if reposition is not None:
-                    reposition(data_state)       # before the RNG: repositioning may draw from it
                 out["data"] = check("data", data_state) + (" (repositioned)" if reposition is not None else
                                                            " (returned to the caller to reposition the data)")
+                if reposition is not None:
+                    try:
+                        reposition(data_state)   # before the RNG: repositioning may draw from it
+                    except Exception as e:  # noqa: BLE001 - report through the post-restore agreement
+                        out["data"] = f"NOT restored: reposition raised {type(e).__name__}: {e}"
+                        callback_failures.append("data")
             else:
                 out["data"] = f"NOT restored: saved for {payload.get('world_size')} ranks, running on {self.world}"
         else:
@@ -1028,23 +1054,26 @@ class RunGuard:
         if "rng" in payload:
             if same_world:
                 st = payload["rng"][self.rank]
-                probs = restore_rng(st)
-                base = check("rng", st)
-                if probs and expect_identical:
-                    out["rng"] = f"PARTIAL ({base}): {'; '.join(probs)}"
-                else:
-                    out["rng"] = base + (f" ({'; '.join(probs)}; accepted: expect_identical=False)" if probs else "")
+                try:
+                    probs = restore_rng(st)
+                    base = check("rng", st)
+                    if probs and expect_identical:
+                        out["rng"] = f"PARTIAL ({base}): {'; '.join(probs)}"
+                    else:
+                        out["rng"] = base + (f" ({'; '.join(probs)}; accepted: expect_identical=False)" if probs else "")
+                except Exception as e:  # noqa: BLE001 - report through the post-restore agreement
+                    out["rng"] = f"NOT restored: restore_rng raised {type(e).__name__}: {e}"
+                    callback_failures.append("rng")
             else:
                 out["rng"] = f"NOT restored: saved for {payload.get('world_size')} ranks, running on {self.world}"
         else:
             out["rng"] = "NOT SAVED"
         fp_check = self._fingerprint_check(rec, self._saved_fingerprint(rg, rec))
         problems = restore_problems(out) + ([] if fp_check.startswith("loaded state matches") else ["fingerprint"])
-        if strict:
-            post = self._agree([f"{k}: {out.get(k, fp_check)}" for k in problems])
-            if post:
-                self._reject(step, path, "restore refused after loading: " + "; ".join(post))
-                raise RestoreError(post, out, loaded=True)
+        post = self._agree([f"{k}: {out.get(k, fp_check)}" for k in (problems if strict else callback_failures)])
+        if post:
+            self._reject(step, path, "restore refused after loading: " + "; ".join(post))
+            raise RestoreError(post, out, loaded=True)
         if load_monitor and rg:
             self.load_state_dict(rg, require_logged=strict)
         res = self.on_resume(step, path, expect_identical=expect_identical, components=out, _check=fp_check)
@@ -1091,13 +1120,13 @@ class RunGuard:
         checkpoint, a fresh log) or "mismatch" (not what the log recorded, or not its own
         hash). Collective: call on every rank."""
         rec = sd.get("checkpoint") or {}
-        if hashlib.sha256(sd["monitor"]).hexdigest() != sd["monitor_sha256"]:
-            return "mismatch", "RunGuard state does not match its own hash", {}
         mine = (self.audit is not None,
                 self._checkpoint_from_log(rec.get("step"), rec.get("path")) if rec else None) \
             if self.rank == 0 else None
         has_log, logged = self._gather_obj(mine)[0]
         logged = logged or {}
+        if hashlib.sha256(sd["monitor"]).hexdigest() != sd["monitor_sha256"]:
+            return "mismatch", "RunGuard state does not match its own hash", {}
         known = logged.get("monitor_sha256")
         if not has_log:
             return "no_log", None, logged
