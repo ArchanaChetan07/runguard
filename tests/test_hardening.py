@@ -9,6 +9,7 @@ import os
 import pickle
 import subprocess
 import sys
+from importlib.metadata import metadata
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -336,7 +337,12 @@ def test_restart_excludes_checkpoint_saved_during_a_closed_incident(tmp_path, mo
 
 
 def test_readme_pytorch_loop_retries_restore_before_another_optimizer_step():
-    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    readme_path = Path(__file__).resolve().parents[1] / "README.md"
+    if readme_path.is_file():
+        readme = readme_path.read_text(encoding="utf-8")
+    else:
+        # The wheel stores README.md as its Core Metadata description.
+        readme = metadata("runguard-train")["Description"]
     section = readme.split("## Quick start (PyTorch)", 1)[1]
     snippet = section.split("```python\n", 1)[1].split("```", 1)[0]
     loop = next(node for node in ast.parse(snippet).body if isinstance(node, ast.While))
